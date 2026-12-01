@@ -11,6 +11,7 @@ A task is done only when every applicable box is checked. Claude Code should run
 - [ ] No `any`, no `console.log`, no commented-out code, no TODOs without a linked note in the spec
 - [ ] New env vars are added to `.env.example` with placeholder values
 - [ ] No new dependencies unless approved
+- [ ] Claude Code hooks never bypassed; a needed rule change goes through `.claude/hooks/lib.mjs` + tests
 - [ ] Codebase map (`<package>/CLAUDE.md`) updated if key files were added, moved or removed, or behavior changed
 
 ## When it applies

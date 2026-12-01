@@ -34,6 +34,7 @@ compose.yaml       local Postgres + Redis (Docker Compose)
 infra/             Postgres init script, (later) Dockerfiles
 docs/              plan, architecture, specs, ADRs, journal, learn/
 .claude/skills/    /git-commit, /review-changes
+.claude/hooks/     hook scripts (guards + auto-format), wired in .claude/settings.json; tests: lib.test.mjs
 .github/           CI workflow (ci.yml), Dependabot
 lefthook.yml       git hooks: pre-commit format+lint staged files, pre-push typecheck+unit tests
 ```
@@ -57,6 +58,7 @@ Each app/package has its own `CLAUDE.md`: a file map (one line per key file), ho
 - Never edit a migration that has already been applied; create a new one.
 - No `any`. No secrets in code or logs; use env vars and update `.env.example`.
 - Keep changes small: one task per session. Stop and ask if scope grows.
+- Hooks (`.claude/settings.json`) enforce some of these: `git commit`/`git push` and `.env` access are blocked, committed migrations can't be edited, and edited files are auto-formatted. If a hook blocks you, follow its message; don't try to work around it. Changing a rule = change `.claude/hooks/lib.mjs` + its tests.
 
 ## Learning mode
 
