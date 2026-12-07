@@ -52,3 +52,12 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Hit 1: `node --env-file` breaks `next dev` ("not allowed in NODE_OPTIONS": Next forwards Node flags to workers). Loaded the root `.env` in `next.config.ts` with Node's `process.loadEnvFile()` instead.
 - **Hit 2 (real bug from Task 3):** stopping Postgres after a query **crashed the API**: the pg pool emits `'error'` when an idle connection dies, and an unhandled `'error'` event kills Node. Task 3's outage test missed it (no idle connections yet). Fixed with a pool error listener in `createDb()`; new integration test terminates the backend on purpose, and fails without the fix.
 - End-to-end, four states verified on the page: all up / DB down / DB back / API down. Tests: web 6 unit, API 8 unit + 4 integration.
+
+## 2026-11-27 — Phase 0, Task 6: Claude Code hooks (Phase 0 complete)
+
+- `.claude/settings.json` + `.claude/hooks/`: PreToolUse `guard-bash` (blocks `git commit`/`git push` and shell access to `.env*`), PreToolUse `guard-files` (blocks Read/Edit of `.env*` except `.env.example`; blocks edits to migration files already committed in `apps/api/drizzle/`), PostToolUse `format` (Prettier on each edited file).
+- Rule logic is pure functions in `lib.mjs`, tested with Node's built-in runner, now part of `pnpm test` → CI.
+- Verified live in-session: my own `git commit --dry-run`, a Read of `.env` and an Edit of `0000_enable_pgvector.sql` were all blocked with the intended reasons; a badly formatted file was auto-formatted.
+- Hit 1: the first Bash guard matched "git commit" anywhere in the text, so it blocked a harmless journal update that only _mentioned_ it (false positive). Now it only matches at command positions; tests cover both sides (incl. `git commit-graph`, which `\b` wrongly matched).
+- Hit 2: Node 24's `node --test <dir>` no longer accepts a folder. Use a glob: `node --test ".claude/hooks/*.test.mjs"`.
+- Phase 0 done: monorepo + strict tooling, Docker (Postgres/pgvector, Redis), Fastify API + Drizzle + migrations, Next.js web, CI + git hooks + Dependabot, Claude Code hooks, learning guides and codebase maps.

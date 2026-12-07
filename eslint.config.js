@@ -34,7 +34,7 @@ export default tseslint.config(
     settings: { next: { rootDir: "apps/web/" } },
   },
   {
-    files: ["**/*.js"],
+    files: ["**/*.js", "**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
   prettier,
