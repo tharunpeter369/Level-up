@@ -4,6 +4,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
+import { registerErrorHandling } from "./lib/error-handler.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 
 export interface AppDependencies {
@@ -21,6 +22,9 @@ export async function buildApp({ checkDatabase, logger = false }: AppDependencie
   // Route schemas are Zod schemas: these compile them into validators and serializers.
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+
+  // Before any routes, so every route plugin inherits it.
+  registerErrorHandling(app);
 
   await app.register(healthRoutes, { checkDatabase });
 
