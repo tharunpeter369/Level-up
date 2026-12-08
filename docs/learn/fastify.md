@@ -82,11 +82,35 @@ const res = await app.inject({ method: "GET", url: "/health" });
 expect(res.statusCode).toBe(200);
 ```
 
-### 6. Logging with pino
+### 6. Error handling
+
+In Express you add error middleware: `app.use((err, req, res, next) => …)`, and async handlers must call `next(err)`. In Fastify, any error **thrown** in an `async` handler goes to **one error handler**, set with `app.setErrorHandler(...)`.
+
+SkillForge uses three layers (`apps/api/src/lib/`):
+
+1. **Typed errors** (`errors.ts`): services `throw new NotFoundError("Topic not found")` or `ConflictError`, `ValidationError`, `ForbiddenError`. Each carries a code and a status, but the service never touches HTTP.
+2. **One handler** (`error-handler.ts`) turns every error into the same shape:
+   ```json
+   {
+     "error": {
+       "code": "VALIDATION_ERROR",
+       "message": "The request has invalid input",
+       "details": [{ "field": "body.title", "message": "Too small" }]
+     }
+   }
+   ```
+   Schema validation failures → 400 with per-field `details`; our typed errors → their status; Fastify's own client errors (bad JSON, body too large) → 4xx; unknown routes → 404 (`setNotFoundHandler`).
+3. **The safety rule:** anything unexpected is **logged in full** but answered with a generic `500 INTERNAL_ERROR`, so stack traces, SQL or passwords never reach the client (an OWASP basic).
+
+Clients branch on `code` (stable), never on `message` (human text that may change). The shape is a Zod schema in `packages/shared` (`ErrorResponseSchema`), so the web app reads errors with the same contract.
+
+**Order matters:** call `setErrorHandler` _before_ registering route plugins; a plugin inherits the handler that exists when it registers.
+
+### 7. Logging with pino
 
 `Fastify({ logger: true })` logs every request as **JSON**, one line each, with a `reqId`. JSON is ideal for log tools in production; in development we pipe it through **pino-pretty** to make it readable. Use `request.log.info(...)` inside handlers so the log line carries the request ID (never `console.log`).
 
-### 7. Graceful shutdown
+### 8. Graceful shutdown
 
 When you press Ctrl+C (or the platform stops the container), the server should stop taking new requests, finish the current ones, close the database pool, then exit. We listen for `SIGINT`/`SIGTERM` and call `app.close()`, which runs every `onClose` hook.
 

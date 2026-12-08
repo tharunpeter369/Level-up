@@ -7,6 +7,7 @@ Zod schemas and their inferred types: the single source of truth for API request
 ```
 src/
   index.ts        re-exports every module (add new files here)
+  errors.ts       ErrorCodeSchema, ErrorResponseSchema: the { error: { code, message, details? } } contract (spec X-1)
   health.ts       HealthResponseSchema (/health), ReadinessResponseSchema (/health/ready)
   health.test.ts
 ```

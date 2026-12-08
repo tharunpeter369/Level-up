@@ -16,6 +16,10 @@ src/
   app.ts             buildApp(deps): Fastify + Zod type provider, registers route plugins. No listen → tests use app.inject()
   config.ts          Zod-validated env (NODE_ENV, API_HOST, API_PORT, LOG_LEVEL, DATABASE_URL). New env var: add here + .env.example
   config.test.ts
+  lib/
+    errors.ts        AppError + NotFoundError, ValidationError (with details), ConflictError, ForbiddenError: services throw these
+    error-handler.ts registerErrorHandling(app): every error → { error: { code, message, details? } }; unknown → logged + generic 500
+    error-handler.test.ts  one test per error path (test-only routes added before inject)
   db/
     client.ts        createDb(url, { onIdleClientError }) → { db, pool }: pg.Pool (max 10, connect timeout 5s,
                      statement_timeout 10s) + Drizzle. Always has a pool 'error' listener (see Gotchas)
@@ -47,4 +51,6 @@ drizzle.config.ts    drizzle-kit config (generate only)
 - Every `pg.Pool` needs an `'error'` listener: when Postgres drops an idle connection the pool emits 'error', and an
   unhandled 'error' event crashes Node. `createDb()` always attaches one; never create a raw `pg.Pool` elsewhere.
 - Unit tests must not need Docker; anything touching Postgres is `*.int.test.ts`.
-- Not built yet (Phase 1): error handler + `{ error: { code, message } }` format, auth/sessions. Fastify's default 404/500 bodies are used until then.
+- **Errors:** never build error responses by hand. Throw an `AppError` subclass (from services too: they know nothing about HTTP) and let the error handler format it. Unexpected errors are logged in full and answered with a generic 500; never put internals in a message.
+- `registerErrorHandling(app)` must run before any route plugin is registered (plugins inherit the handler that exists when they register).
+- Not built yet: single-user decorator + seeded user (Phase 1 Task 2, needs the users table), auth/sessions (Phase 2).

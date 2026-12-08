@@ -61,3 +61,9 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Hit 1: the first Bash guard matched "git commit" anywhere in the text, so it blocked a harmless journal update that only _mentioned_ it (false positive). Now it only matches at command positions; tests cover both sides (incl. `git commit-graph`, which `\b` wrongly matched).
 - Hit 2: Node 24's `node --test <dir>` no longer accepts a folder. Use a glob: `node --test ".claude/hooks/*.test.mjs"`.
 - Phase 0 done: monorepo + strict tooling, Docker (Postgres/pgvector, Redis), Fastify API + Drizzle + migrations, Next.js web, CI + git hooks + Dependabot, Claude Code hooks, learning guides and codebase maps.
+
+## 2026-12-07 — Phase 1 spec + Task 1: error handling
+
+- Phase 1 spec written with the author (7 scope decisions), reviewed three times: 74 advice lines would have been imported as topics; "same problem" needed URL normalization (both directions); problem vs attempt fields needed an owner; editing needed screens and endpoints. Spec approved; GitHub login moved to Phase 2.
+- Task 1: `AppError` hierarchy + one Fastify error handler → every error is `{ error: { code, message, details? } }` (spec X-1). Validation errors list per-field details; unknown errors are logged in full but answered with a generic 500 (test proves "10.0.0.5" and "hunter2" never reach the client). 8 tests; proven to fail when the handler is disabled.
+- Scope change: single-user decorator + seeded user (SU-1/SU-2) moved to Task 2, since they need the users table.
