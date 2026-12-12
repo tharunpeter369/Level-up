@@ -13,7 +13,7 @@
     "db:migrate": "node --env-file-if-exists=../../.env src/db/run-migrations.ts"
   },
   "dependencies": {
-    "@fastify/swagger": "^9.9.5",
+    "@fastify/swagger": "^9.9.6",
     "@skillforge/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
