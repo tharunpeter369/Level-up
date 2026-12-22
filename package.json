@@ -20,7 +20,8 @@
     "db:down": "docker compose down",
     "db:reset": "docker compose down --volumes && docker compose up -d --wait",
     "db:generate": "pnpm --filter @skillforge/api db:generate",
-    "db:migrate": "pnpm --filter @skillforge/api db:migrate"
+    "db:migrate": "pnpm --filter @skillforge/api db:migrate",
+    "db:seed": "pnpm --filter @skillforge/api db:seed"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
