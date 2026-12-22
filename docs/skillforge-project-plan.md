@@ -230,7 +230,7 @@ The project phases are timed so you build each feature right when you're studyin
 
 #### Phase 1: MVP Tracker (Weeks 2 to 4, about 15 hours)
 
-- GitHub OAuth login with secure, httpOnly cookie sessions.
+- Single-user mode (no login yet; every table has `user_id`). Detailed spec: [`specs/phase-1.md`](specs/phase-1.md).
 - Syllabus parser (Markdown → JSON) with unit tests, plus seed script.
 - Topic pages with status, Markdown notes, and "Done when" checklists.
 - Problem log.
@@ -241,6 +241,7 @@ The project phases are timed so you build each feature right when you're studyin
 
 #### Phase 2: Memory Engine and Gamification (Month 2, about 16 hours)
 
+- GitHub OAuth login with secure, httpOnly cookie sessions (moved from Phase 1, so Phase 1 is usable sooner).
 - Card CRUD with all card types, FSRS scheduling using `ts-fsrs`, and a fast keyboard-driven review screen.
 - Solved problems enter the queue as re-solve items.
 - XP event ledger with the rules from section 4.3, plus levels.
