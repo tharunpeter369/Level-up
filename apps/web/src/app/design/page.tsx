@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "../../components/Badge.tsx";
 import { Button } from "../../components/Button.tsx";
+import { ButtonLink } from "../../components/ButtonLink.tsx";
+import { ConfirmButton } from "../../components/ConfirmButton.tsx";
 import { EmptyState } from "../../components/EmptyState.tsx";
 import { PageHeader } from "../../components/PageHeader.tsx";
 import { TextField } from "../../components/TextField.tsx";
@@ -10,6 +12,11 @@ import styles from "./design.module.css";
 
 export const metadata: Metadata = { title: "Design" };
 export const dynamic = "force-dynamic"; // the example timer needs the time of the request
+
+async function exampleDelete() {
+  "use server";
+  return Promise.resolve("This is only an example, so nothing was deleted.");
+}
 
 /** Every shared component in one place, for checking changes. Development only. */
 export default function DesignPage() {
@@ -34,7 +41,13 @@ export default function DesignPage() {
             <Button>Cancel</Button>
             <Button variant="danger">Delete</Button>
             <Button disabled>Saving…</Button>
+            <ButtonLink href="/problems">Link to a page</ButtonLink>
           </div>
+          <ConfirmButton
+            label="Delete problem"
+            question="Delete this example?"
+            action={exampleDelete}
+          />
         </section>
 
         <section className={styles.group}>
