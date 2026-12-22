@@ -37,7 +37,7 @@
 - **SU-3** Every user-owned table (`user_topic_progress`, `notes`, `done_when_checks`, `problems`, `problem_attempts`, `study_sessions`) has a non-null `user_id`, and every query filters by it.
 - **SU-4** The API still binds to `127.0.0.1` only. Single-user mode is never deployed publicly.
 
-## 2. Syllabus import ✍️ _parser written by the author (learning mode)_
+## 2. Syllabus import
 
 **Input:** `docs/top-1-percent-swe-syllabus.md`. **Output:** modules, sections, topics and "Done when" items, upserted into Postgres.
 
@@ -157,17 +157,17 @@ GitHub login and sessions (Phase 2 · first task) · flashcards, spaced repetiti
 
 ## Build order (one task per session)
 
-| #   | Task                                                                                             | Who writes it                                                         |
-| --- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| 1   | Error handler, response format                                                                   | Claude (done)                                                         |
-| 2   | Schema + migration for the tables above; single-user mode + seed (SU-1, SU-2); `data-model.md`   | Claude, author reviewed the SQL (done)                                |
-| 3   | Syllabus edits (semicolons, tags) + parser (tests first) + import script                         | ✍️ **Author** (Claude writes tests from IMP-\*, gives hints, reviews) |
-| 4   | UI basics: tokens, layout, navigation                                                            | Claude                                                                |
-| 5   | Problem log                                                                                      | Claude                                                                |
-| 6   | Study sessions: timer, manual entry, `/sessions` page with a topic picker                        | Claude                                                                |
-| 7   | Syllabus, module and topic pages + status; adds the Start button and session list to topic pages | Claude                                                                |
-| 8   | Notes (Markdown + preview)                                                                       | Claude                                                                |
-| 9   | Dashboard + demo-data seed script (DASH-7)                                                       | ✍️ **Author** writes the SQL; Claude builds the UI                    |
+| #   | Task                                                                                             | Who writes it                                      |
+| --- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| 1   | Error handler, response format                                                                   | Claude (done)                                      |
+| 2   | Schema + migration for the tables above; single-user mode + seed (SU-1, SU-2); `data-model.md`   | Claude, author reviewed the SQL (done)             |
+| 3   | Syllabus edits (semicolons, tags) + parser (tests first) + import script                         | Claude, at the author's request (done)             |
+| 4   | UI basics: tokens, layout, navigation                                                            | Claude                                             |
+| 5   | Problem log                                                                                      | Claude                                             |
+| 6   | Study sessions: timer, manual entry, `/sessions` page with a topic picker                        | Claude                                             |
+| 7   | Syllabus, module and topic pages + status; adds the Start button and session list to topic pages | Claude                                             |
+| 8   | Notes (Markdown + preview)                                                                       | Claude                                             |
+| 9   | Dashboard + demo-data seed script (DASH-7)                                                       | ✍️ **Author** writes the SQL; Claude builds the UI |
 
 **Why this order (changed 2026-12-23):** the problem log and timer are used daily, so they come before the syllabus pages. The parser stays first because both need imported topics.
 

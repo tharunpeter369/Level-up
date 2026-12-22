@@ -18,4 +18,4 @@ src/
 ## Gotchas
 
 - Run one step: `pnpm --filter @skillforge/syllabus exec vitest -t "Step 1"`.
-- Array order is file order; the importer (Task 3, part B) turns it into `sort_order` and handles re-import (IMP-8 to IMP-10).
+- Array order is file order; the importer (`apps/api/src/modules/syllabus/import-syllabus.ts`) turns it into `sort_order` and handles re-import (IMP-8 to IMP-10).

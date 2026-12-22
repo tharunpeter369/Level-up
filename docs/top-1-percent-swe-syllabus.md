@@ -172,26 +172,26 @@ This round usually decides your level (mid vs senior), which strongly affects yo
 
 ### 3.4 Practice Problems
 
-1. URL shortener
-2. Rate limiter
-3. Distributed key-value store
-4. Unique ID generator
-5. Notification system
-6. Chat application (WhatsApp)
-7. News feed (Facebook/Twitter)
-8. Photo sharing (Instagram)
-9. Video streaming (YouTube/Netflix)
-10. File storage and sync (Google Drive/Dropbox)
-11. Ride sharing (Uber)
-12. Search autocomplete / typeahead
-13. Web crawler
-14. Ticket booking (BookMyShow/Ticketmaster)
-15. Payment system
-16. Distributed job scheduler
-17. Real-time leaderboard
-18. Collaborative editor (Google Docs)
-19. Metrics and monitoring system
-20. Ad click aggregation
+1. [Core] URL shortener
+2. [Core] Rate limiter
+3. [Core] Distributed key-value store
+4. [Core] Unique ID generator
+5. [Core] Notification system
+6. [Core] Chat application (WhatsApp)
+7. [Core] News feed (Facebook/Twitter)
+8. [Core] Photo sharing (Instagram)
+9. [Core] Video streaming (YouTube/Netflix)
+10. [Core] File storage and sync (Google Drive/Dropbox)
+11. [Core] Ride sharing (Uber)
+12. [Core] Search autocomplete / typeahead
+13. [Core] Web crawler
+14. [Core] Ticket booking (BookMyShow/Ticketmaster)
+15. [Core] Payment system
+16. [Core] Distributed job scheduler
+17. [Core] Real-time leaderboard
+18. [Core] Collaborative editor (Google Docs)
+19. [Core] Metrics and monitoring system
+20. [Core] Ad click aggregation
 
 ### 3.5 Frontend System Design (your full-stack edge)
 
@@ -223,18 +223,18 @@ Common at Amazon, Microsoft, Uber, and many Indian product companies, often as a
 
 ### 4.3 Practice Problems
 
-1. Parking lot
-2. Elevator system
-3. Movie ticket booking (BookMyShow)
-4. Expense sharing (Splitwise)
-5. LRU cache (with thread safety)
-6. Vending machine
-7. Snake and ladder or chess
-8. Library management system
-9. Logger / logging framework
-10. Pub-sub system
-11. In-memory file system
-12. Rate limiter (LLD version)
+1. [Core] Parking lot
+2. [Core] Elevator system
+3. [Core] Movie ticket booking (BookMyShow)
+4. [Core] Expense sharing (Splitwise)
+5. [Core] LRU cache (with thread safety)
+6. [Core] Vending machine
+7. [Core] Snake and ladder or chess
+8. [Core] Library management system
+9. [Core] Logger / logging framework
+10. [Core] Pub-sub system
+11. [Core] In-memory file system
+12. [Core] Rate limiter (LLD version)
 
 ### 4.4 Clean Code
 
@@ -355,9 +355,9 @@ This is your biggest opportunity right now. Full-stack developers who can ship r
 
 ### 7.5 Projects (build 2 to 3, production-grade)
 
-1. **RAG assistant:** chat over a large document set, with citations, auth, evals, and cost tracking
-2. **AI agent:** automates a real multi-step workflow using tools/MCP, with guardrails and logging
-3. **AI feature in a full product:** a complete MERN/Next.js app where AI is one well-integrated part
+1. [Core] **RAG assistant:** chat over a large document set, with citations, auth, evals, and cost tracking
+2. [Core] **AI agent:** automates a real multi-step workflow using tools/MCP, with guardrails and logging
+3. [Core] **AI feature in a full product:** a complete MERN/Next.js app where AI is one well-integrated part
 
 **Done when:** You've shipped at least one AI feature end to end with evals, monitoring, and cost controls; and can explain its design trade-offs in an interview.
 
@@ -371,18 +371,18 @@ Strong candidates fail here more often than you'd expect.
 
 Prepare 10 to 12 stories in **STAR format** (Situation, Task, Action, Result), each with numbers where possible:
 
-1. Your highest-impact project
-2. A conflict with a teammate
-3. A disagreement with your manager or a senior engineer
-4. A failure and what you learned
-5. Working through ambiguity
-6. Ownership beyond your role
-7. A tight deadline
-8. Mentoring or helping someone grow
-9. Prioritizing competing demands
-10. A difficult technical decision and its trade-offs
-11. Learning something new quickly
-12. Going above and beyond for a user or customer
+1. [Core] Your highest-impact project
+2. [Core] A conflict with a teammate
+3. [Core] A disagreement with your manager or a senior engineer
+4. [Core] A failure and what you learned
+5. [Core] Working through ambiguity
+6. [Core] Ownership beyond your role
+7. [Core] A tight deadline
+8. [Core] Mentoring or helping someone grow
+9. [Core] Prioritizing competing demands
+10. [Core] A difficult technical decision and its trade-offs
+11. [Core] Learning something new quickly
+12. [Core] Going above and beyond for a user or customer
 
 ### 8.2 Company Frameworks
 
