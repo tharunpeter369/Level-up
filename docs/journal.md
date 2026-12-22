@@ -77,3 +77,10 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Hit 2: the `.env` Claude hook blocked a command that only _mentioned_ `../../.env` inside a package.json script string (false positive, like the earlier git one). Used the Edit tool instead of bypassing; rule tune-up noted for review.
 - Review fixes: same composite-FK pattern for `topics (section_id, module_id) → sections(id, module_id)` (a topic can't sit in another module's section), applied while the migration was still uncommitted; the progress test now creates its own row (no test-order dependence); the "is the user seeded?" startup check runs only after `listen()` succeeds. Kept the `.env` hook strict on purpose: its false positives are cheap (use the Edit tool), a looser rule could let real secret reads through.
 - Ran the integration tests for the first time (20/20 after fixes). Two **test** bugs, no schema bugs: deleting a parent with `ON DELETE RESTRICT` raises **23001 restrict_violation**, not 23503 (that's for plain FKs); and Phase 0's "migrations recorded = 1" test was brittle, now compares against the number of migration files. Dev DB migrated and seeded (Tharun, Asia/Kolkata); seeding twice keeps one user.
+
+## Phase 1, Task 3 (part A): syllabus parser
+
+- `packages/syllabus`: `parseSyllabus(markdown)` turns the syllabus into modules → sections → topics + "Done when" items. Line-by-line, keeps track of the current module and section; no Markdown library. 17 tests, including the real file.
+- Syllabus "Done when" paragraphs now separate skills with semicolons (IMP-6).
+- Started as a learning-mode task; after steps 1-3 the author asked Claude to finish it, so the parser is off the learning-mode list. Effort saved for login, rate limiter and SQL.
+- Part B, import: `pnpm db:seed` now also imports the syllabus. Matches rows by stable id, updates changes, archives what left the file (never deletes), all in one transaction. Refuses a file with no topics, which would otherwise archive everything. 6 integration tests, incl. rollback on failure. Tagged 3.4, 4.3, 7.5 and 8.1 (47 items) as Core.

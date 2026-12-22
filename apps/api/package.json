@@ -16,6 +16,7 @@
   "dependencies": {
     "@fastify/swagger": "^9.9.5",
     "@skillforge/shared": "workspace:*",
+    "@skillforge/syllabus": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "^7.0.0",

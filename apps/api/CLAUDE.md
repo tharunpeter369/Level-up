@@ -6,7 +6,7 @@ Node 24 runs the TypeScript source directly (type stripping): no build step, no 
 
 - `pnpm dev`: `node --watch` on `src/server.ts`, port 3001, pretty logs. Needs `pnpm db:up`.
 - `pnpm --filter @skillforge/api test`: unit tests (no Docker) · `pnpm test:int`: Testcontainers tests (Docker)
-- `pnpm db:generate`: diff `src/db/schema.ts` → new SQL in `drizzle/` · `pnpm db:migrate`: apply pending migrations · `pnpm db:seed`: create/update the single user from `.env` (`DEFAULT_USER_NAME`, `DEFAULT_USER_TIMEZONE`)
+- `pnpm db:generate`: diff `src/db/schema.ts` → new SQL in `drizzle/` · `pnpm db:migrate`: apply pending migrations · `pnpm db:seed`: create/update the single user from `.env` (`DEFAULT_USER_NAME`, `DEFAULT_USER_TIMEZONE`) and import the syllabus; run it again after editing the Markdown
 
 ## File map
 
@@ -25,7 +25,7 @@ src/
                      statement_timeout 10s) + Drizzle. Always has a pool 'error' listener (see Gotchas)
     schema.ts        Phase 1 tables + enums; the DB enforces the spec's rules (unique, check, partial unique, composite FK). See docs/data-model.md
     seed.ts          seedSingleUser (idempotent upsert, SU-1), loadSeedConfig, isValidTimeZone (IANA names only, not "IST")
-    run-seed.ts      CLI entry for `pnpm db:seed` (Task 3 adds the syllabus import)
+    run-seed.ts      CLI entry for `pnpm db:seed`: user + syllabus import
     seed.test.ts
     schema.int.test.ts  Testcontainers: each test tries to break one schema rule and expects Postgres to refuse
     migrate.ts       runMigrations(url): the only migration code path (CLI, tests, CI, prod)
@@ -35,6 +35,9 @@ src/
   modules/
     health/          GET /health (liveness, never touches DB), GET /health/ready (select 1 → 200 or 503 + warn log)
       health.routes.ts  health.repository.ts (pingDatabase)  health.test.ts
+    syllabus/
+      import-syllabus.ts  importSyllabus(db, parsed, now): compares with stored rows; create/update/archive in one transaction
+      import-syllabus.int.test.ts  re-import, archive/restore, rollback, real syllabus
     users/
       single-user.ts   SINGLE_USER_ID + registerCurrentUser(app, id): sets request.userId on every request (SU-2)
       users.repository.ts  upsertUser, findUserById

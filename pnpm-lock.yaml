@@ -227,6 +227,9 @@ importers:
       '@skillforge/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@skillforge/syllabus':
+        specifier: workspace:*
+        version: link:../../packages/syllabus
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -295,6 +298,8 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/syllabus: {}
 
 packages:
 

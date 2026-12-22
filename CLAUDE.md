@@ -29,7 +29,7 @@ These are set up in Phase 0. Run from the repo root.
 apps/web           Next.js frontend (PWA)                 → map: apps/web/CLAUDE.md
 apps/api           Fastify API                            → map: apps/api/CLAUDE.md
 packages/shared    Zod schemas + types for web and api    → map: packages/shared/CLAUDE.md
-packages/syllabus  Markdown parser + seed data            (Phase 1)
+packages/syllabus  Syllabus Markdown parser               → map: packages/syllabus/CLAUDE.md
 compose.yaml       local Postgres + Redis (Docker Compose)
 infra/             Postgres init script, (later) Dockerfiles
 docs/              plan, architecture, specs, ADRs, journal, learn/
@@ -64,7 +64,6 @@ Each app/package has its own `CLAUDE.md`: a file map (one line per key file), ho
 
 In these areas the author writes the code. **Do not write the implementation.** Explain approaches, give hints in increasing detail when asked, write or review tests, and review the author's code line by line.
 
-- Syllabus Markdown parser
 - Session/auth handling (cookie sessions)
 - XP ledger, streaks, quests, and the mastery formula
 - FSRS integration (scheduling logic around `ts-fsrs`)
