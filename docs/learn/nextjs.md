@@ -71,6 +71,33 @@ In a Server Component you call `fetch` (or any async function) directly. You cho
 
 Because the fetch runs **server-to-server** (Next.js server → our Fastify API), the browser never calls the API directly: no CORS setup, and the API URL isn't exposed. When a Client Component needs live data later, we'll add CORS to the API or proxy through Next.js.
 
+## Changing data: server actions
+
+Fetching covers reading. For saving, a React app usually calls `fetch("/api/...", { method: "POST" })` from the browser. Next.js offers a shorter way: a **server action**, a function in a file marked `"use server"`. The browser calls it like a normal function, but it runs on the Next.js server.
+
+```ts
+"use server";
+export async function logProblem(input: LogProblem) {
+  const result = await callApi(ProblemDetailSchema, "/problems", { method: "POST", body: input });
+  if (!result.ok) return result.error; // the form shows it
+  revalidatePath("/problems", "layout"); // the saved pages are out of date now
+  redirect("/problems");
+}
+```
+
+What happens when you click "Save problem":
+
+1. The form (a Client Component) calls `logProblem(values)`.
+2. Next.js turns that call into a POST request to its own server. You can see it in DevTools → Network.
+3. The action calls our Fastify API, which checks the values and saves them.
+4. If the API refuses, the action returns the error and the form shows it next to the field. If not, `revalidatePath` tells Next.js to load the problem pages again, and `redirect` opens the list.
+
+**A server action is a public endpoint.** Anyone can send that POST with any values, and the TypeScript types don't exist at runtime. That's why the API validates everything, even what our own form already limits.
+
+**Why not call Fastify from the browser?** That needs CORS and makes the API address public. **Why not do everything in server actions, without Fastify?** Next.js can do that, but then the rules would live in the web app, and the background worker planned for later couldn't use them.
+
+In SkillForge: `apps/web/src/app/problems/actions.ts` and `ProblemForm.tsx`.
+
 ## Environment variables
 
 - Server-side code reads `process.env.X` normally. We load the **root** `.env` with Node's `--env-file-if-exists` (same as the API) and validate it with Zod in `src/config.ts`.
@@ -97,6 +124,7 @@ Because the fetch runs **server-to-server** (Next.js server → our Fastify API)
 3. Stop only the API (Ctrl+C in its output, or run just `pnpm --filter @skillforge/web dev`) and refresh. The page still renders, with "API unreachable".
 4. View the page source in the browser (Cmd+Option+U): the status text is already in the HTML. That's server rendering.
 5. Open DevTools → Network: no request to port 3001 from the browser. The fetch happened on the server.
+6. Keep Network open and save a problem on `/problems/new`. Find the POST: which address does it go to?
 
 ## Common mistakes
 
@@ -105,6 +133,9 @@ Because the fetch runs **server-to-server** (Next.js server → our Fastify API)
 - **Secrets in `NEXT_PUBLIC_` variables**: they end up in the browser bundle.
 - **Passing functions or class instances from Server to Client Components**: props must be serializable (plain data).
 
+- **Trusting the input of a server action**: it can be called with anything, not only by your form.
+- **Forgetting `revalidatePath`** after a change: the user may see the old data.
+
 ## Check yourself
 
 1. Where does a Server Component run, and what does the browser receive?
@@ -112,3 +143,4 @@ Because the fetch runs **server-to-server** (Next.js server → our Fastify API)
 3. Why doesn't our page need CORS on the API?
 4. What does `cache: "no-store"` change?
 5. Why must you never put a secret in a `NEXT_PUBLIC_` variable?
+6. The form only offers three difficulties. Why does the API still check the difficulty?

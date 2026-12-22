@@ -97,22 +97,27 @@ Content foreign keys use `ON DELETE RESTRICT`: a module, section or topic can't 
 
 The full Phase 1 list is in `docs/specs/phase-1.md` ("API endpoints").
 
-| Method and path                 | Purpose                                                    | Phase |
-| ------------------------------- | ---------------------------------------------------------- | ----- |
-| `GET /health`                   | Liveness check                                             | 0     |
-| `GET /health/ready`             | Readiness: 200 if the database answers, else 503           | 0     |
-| `GET /auth/github` and callback | Login with GitHub                                          | 2     |
-| `POST /auth/logout`             | End session                                                | 2     |
-| `GET /syllabus`                 | Module and topic tree with your progress                   | 1     |
-| `PATCH /topics/:id/progress`    | Update status                                              | 1     |
-| `POST /problems`                | Log a problem (new problem, or new attempt: spec PROB-2)   | 1     |
-| `GET /me/dashboard`             | Dashboard data                                             | 1     |
-| `GET /reviews/due`              | Today's review queue                                       | 2     |
-| `POST /reviews/:cardId`         | Submit a rating (updates FSRS state, emits `CardReviewed`) | 2     |
-| `GET /me/quests`                | Daily quests                                               | 2     |
-| `POST /ai/hint`                 | Hint ladder (SSE)                                          | 4     |
-| `POST /ai/review-code`          | AI code review                                             | 4     |
-| `POST /ai/cards`                | Generate draft cards for approval                          | 4     |
-| `GET /me/skill-tree`            | Skill tree                                                 | 5     |
-| `GET /search?q=`                | Typeahead over topics, problems, notes                     | 6     |
-| `POST /ask`                     | "Ask my notes" (SSE)                                       | 6     |
+| Method and path                  | Purpose                                                                | Phase |
+| -------------------------------- | ---------------------------------------------------------------------- | ----- |
+| `GET /health`                    | Liveness check                                                         | 0     |
+| `GET /health/ready`              | Readiness: 200 if the database answers, else 503                       | 0     |
+| `GET /auth/github` and callback  | Login with GitHub                                                      | 2     |
+| `POST /auth/logout`              | End session                                                            | 2     |
+| `GET /syllabus`                  | Module and topic tree with your progress                               | 1     |
+| `PATCH /topics/:id/progress`     | Update status                                                          | 1     |
+| `GET /problems`                  | List with filters, 50 per page (cursor)                                | 1     |
+| `POST /problems`                 | Log a problem (new problem, or new attempt: spec PROB-2)               | 1     |
+| `GET /problems/form-options`     | Patterns to choose from, and today's date for the user                 | 1     |
+| `GET /problems/match`            | Is this link or title already logged?                                  | 1     |
+| `GET/PATCH/DELETE /problems/:id` | View with attempts, edit, delete                                       | 1     |
+| `PATCH/DELETE /attempts/:id`     | Edit or delete one attempt (deleting the last one deletes the problem) | 1     |
+| `GET /me/dashboard`              | Dashboard data                                                         | 1     |
+| `GET /reviews/due`               | Today's review queue                                                   | 2     |
+| `POST /reviews/:cardId`          | Submit a rating (updates FSRS state, emits `CardReviewed`)             | 2     |
+| `GET /me/quests`                 | Daily quests                                                           | 2     |
+| `POST /ai/hint`                  | Hint ladder (SSE)                                                      | 4     |
+| `POST /ai/review-code`           | AI code review                                                         | 4     |
+| `POST /ai/cards`                 | Generate draft cards for approval                                      | 4     |
+| `GET /me/skill-tree`             | Skill tree                                                             | 5     |
+| `GET /search?q=`                 | Typeahead over topics, problems, notes                                 | 6     |
+| `POST /ask`                      | "Ask my notes" (SSE)                                                   | 6     |

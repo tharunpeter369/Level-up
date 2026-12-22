@@ -26,13 +26,13 @@ Each feature is a folder under `src/modules/<feature>/`:
 ```
 src/modules/reviews/
   reviews.routes.ts       registers routes, attaches Zod schemas
-  reviews.controller.ts   reads request, calls service, shapes response
+  reviews.controller.ts   optional: reads request, calls service, shapes response
   reviews.service.ts      business rules; no Fastify or DB imports
   reviews.repository.ts   all DB access for this feature (Drizzle)
   reviews.service.test.ts unit tests (repository mocked or faked)
 ```
 
-- **Routes** only wire things up. **Controllers** have no business logic. **Services** never import Fastify or Drizzle directly; they receive repositories as parameters. **Repositories** never contain business rules.
+- **Routes** only wire things up. **Controllers** have no business logic; skip the file while every handler is a single call to the service (see `modules/problems/`). **Services** never import Fastify or Drizzle directly; they receive repositories as parameters. **Repositories** never contain business rules.
 - **Validation:** every request body, query and params is validated with a Zod schema from `packages/shared`. Never trust unvalidated input.
 - **Response format:**
   - Success: the resource itself, e.g. `{ "id": "...", "title": "..." }` or `{ "items": [...], "nextCursor": "..." }` for lists.
@@ -50,7 +50,7 @@ src/modules/reviews/
 
 - Server Components by default; add `"use client"` only when needed (state, effects, browser APIs).
 - Components: `PascalCase.tsx`, one component per file, colocated with their route when used only there; shared ones in `src/components/`.
-- Fetch data through a typed API client in `src/lib/api.ts` that parses responses with the shared Zod schemas.
+- Fetch data through the typed API client `callApi` in `src/lib/api-client.ts`, which parses responses with the shared Zod schemas.
 - Every interactive element is keyboard accessible (reviews must work keyboard-only).
 
 ## Database
