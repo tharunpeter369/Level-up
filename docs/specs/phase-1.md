@@ -70,7 +70,7 @@ Parser test cases (written first, from these rules): every rule above, plus an e
 ## 4. Notes
 
 - **NOTE-1** Each topic has at most one note (Markdown, up to 50,000 characters).
-- **NOTE-2** Edit and Preview tabs. The preview renders headings, lists, links, inline code and fenced code blocks. Rendering needs a Markdown library (e.g. `react-markdown`): a **new dependency, approved by the author at the start of task 6**.
+- **NOTE-2** Edit and Preview tabs. The preview renders headings, lists, links, inline code and fenced code blocks. Rendering needs a Markdown library (e.g. `react-markdown`): a **new dependency, approved by the author at the start of task 8**.
 - **NOTE-3** Raw HTML in notes is **not** rendered (shown as text), so a note can never run scripts (XSS).
 - **NOTE-4** Explicit **Save** (also `Ctrl/Cmd+S`). Leaving the page with unsaved changes asks for confirmation.
 - **NOTE-5** The page shows when the note was last saved.
@@ -99,7 +99,7 @@ Parser test cases (written first, from these rules): every rule above, plus an e
 
 ## 6. Study sessions
 
-- **STUDY-1** **Timer:** a Start button on each topic page. At most **one** timer runs at a time; starting another asks whether to stop the current one first.
+- **STUDY-1** **Timer:** a Start button on `/sessions`, next to a searchable topic picker (task 6), and on each topic page once those exist (task 7). At most **one** timer runs at a time; starting another asks whether to stop the current one first.
 - **STUDY-2** A running timer is stored on the server (`ended_at` empty), so a page reload, a closed tab or a restart doesn't lose it. The current timer (topic and elapsed time) is visible on every page.
 - **STUDY-3** **Stop** saves the session. Every session, timed or manual, is **1–600 minutes**. Stopping a timer under 1 minute discards it. If a session ran over 4 hours, stopping shows the duration and lets the author correct it before saving (a forgotten timer); over 600 minutes it must be corrected to save.
 - **STUDY-4** **Manual entry:** topic, date (not in the future), optional start time, minutes (1–600), optional note. Without a start time, the session starts at 12:00 in the user's timezone on that date, so it always lands on the chosen day.
@@ -118,7 +118,7 @@ Parser test cases (written first, from these rules): every rule above, plus an e
 
 ## 8. Cross-cutting
 
-- **X-1** **Error format:** every API error returns `{ "error": { "code", "message" } }` with the right status code (400 validation, 404 not found, 409 conflict, 500 unexpected). Unknown errors log details and return a generic message. This is built **first**.
+- **X-1** **Error format:** every API error returns `{ "error": { "code", "message" } }` with the right status code (400 validation, 404 not found, 409 conflict, 500 unexpected). `VALIDATION_ERROR` responses also include `details: [{ field, message }]`, so forms can show errors per field. Unknown errors log details and return a generic message. This is built **first**.
 - **X-2** Every request body, query and params is validated with a Zod schema from `packages/shared`.
 - **X-3** **UI basics** (before the first screen): color, type and spacing tokens with light and dark themes; a layout with navigation (Dashboard · Syllabus · Problems · Sessions) and the running-timer indicator. Optional input: rough sketches of the main screens (paper or Excalidraw).
 - **X-4** Database changes only through Drizzle migrations; `docs/data-model.md` updated in the same change.
@@ -157,17 +157,19 @@ GitHub login and sessions (Phase 2 · first task) · flashcards, spaced repetiti
 
 ## Build order (one task per session)
 
-| #   | Task                                                                     | Who writes it                                                         |
-| --- | ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| 1   | Error handler, response format, single-user decorator, config            | Claude                                                                |
-| 2   | Schema + migration for the tables above; `data-model.md`                 | Claude (author reviews the SQL)                                       |
-| 3   | Syllabus edits (semicolons, tags) + parser (tests first) + import script | ✍️ **Author** (Claude writes tests from IMP-\*, gives hints, reviews) |
-| 4   | UI basics: tokens, layout, navigation                                    | Claude                                                                |
-| 5   | Syllabus, module and topic pages + status                                | Claude                                                                |
-| 6   | Notes (Markdown + preview)                                               | Claude                                                                |
-| 7   | Problem log                                                              | Claude                                                                |
-| 8   | Study sessions (timer, manual entry, `/sessions` page)                   | Claude                                                                |
-| 9   | Dashboard + demo-data seed script (DASH-7)                               | ✍️ **Author** writes the SQL; Claude builds the UI                    |
+| #   | Task                                                                                             | Who writes it                                                         |
+| --- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| 1   | Error handler, response format                                                                   | Claude (done)                                                         |
+| 2   | Schema + migration for the tables above; single-user mode + seed (SU-1, SU-2); `data-model.md`   | Claude, author reviewed the SQL (done)                                |
+| 3   | Syllabus edits (semicolons, tags) + parser (tests first) + import script                         | ✍️ **Author** (Claude writes tests from IMP-\*, gives hints, reviews) |
+| 4   | UI basics: tokens, layout, navigation                                                            | Claude                                                                |
+| 5   | Problem log                                                                                      | Claude                                                                |
+| 6   | Study sessions: timer, manual entry, `/sessions` page with a topic picker                        | Claude                                                                |
+| 7   | Syllabus, module and topic pages + status; adds the Start button and session list to topic pages | Claude                                                                |
+| 8   | Notes (Markdown + preview)                                                                       | Claude                                                                |
+| 9   | Dashboard + demo-data seed script (DASH-7)                                                       | ✍️ **Author** writes the SQL; Claude builds the UI                    |
+
+**Why this order (changed 2026-12-23):** the problem log and timer are used daily, so they come before the syllabus pages. The parser stays first because both need imported topics.
 
 **Cut first if behind schedule:** dashboard recent activity (DASH-5) → syllabus filters (SYL-3) → >4h timer correction (STUDY-3, keep the discard rule) → note unsaved-changes warning (NOTE-4).
 
