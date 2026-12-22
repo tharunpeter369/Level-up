@@ -46,6 +46,27 @@ const hard = await db.select().from(problems).where(eq(problems.difficulty, "har
 //    ^? { id: string; title: string; difficulty: string; createdAt: Date }[]
 ```
 
+### 2b. Designing the schema: let the database enforce the rules
+
+In MongoDB, rules usually live in app code (or a Mongoose schema that only runs in Node). In Postgres, the **database itself** can refuse bad data, so even a buggy endpoint, a script, or you in `psql` can't break the rules. SkillForge's Phase 1 schema (`apps/api/src/db/schema.ts`) uses these tools:
+
+| Tool                                 | What it guarantees                                  | Example in SkillForge                                                                                                       |
+| ------------------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `NOT NULL`                           | The value is always present                         | every `user_id` (spec SU-3)                                                                                                 |
+| **Foreign key** (`references`)       | Points to a row that exists                         | an attempt's `problem_id` must be a real problem                                                                            |
+| `ON DELETE CASCADE` / `RESTRICT`     | What happens to children when the parent is deleted | deleting a problem deletes its attempts; a topic can't be deleted while progress points at it (topics are archived instead) |
+| **Unique** constraint                | No duplicates                                       | one note per (user, topic)                                                                                                  |
+| **Composite primary key**            | One row per pair                                    | `user_topic_progress (user_id, topic_id)`                                                                                   |
+| **Partial unique index** (`WHERE …`) | Unique only for rows matching a condition           | at most one session per user `WHERE ended_at IS NULL`: one running timer                                                    |
+| **Check** constraint                 | A row-level rule                                    | a session lasts 1–600 minutes                                                                                               |
+| **Enum** type                        | Only listed values                                  | `difficulty` is `easy`, `medium` or `hard`                                                                                  |
+
+**`date` vs `timestamptz`:** a _moment_ (a timer started at 09:14 UTC) is a `timestamptz`. A _calendar day the user picked_ ("I solved this on Dec 8") is a `date`: it has no time or timezone, so it can't shift to Dec 7 when converted. Problem attempts use `date`; study sessions use `timestamptz`.
+
+**Indexes speed up reads, cost writes.** Every foreign key gets an index (to find "all attempts of this problem" without scanning the whole table), and so do the columns the dashboard filters on, like `(user_id, started_at)`.
+
+**Enums vs text + check:** a Postgres enum is a named type. Adding a value later needs a migration (`ALTER TYPE … ADD VALUE`), which is fine for stable lists like difficulty.
+
 ### 3. Migrations: git commits for your database
 
 The database structure must change over time (add a table, add a column). A **migration** is a numbered SQL file describing one change:
