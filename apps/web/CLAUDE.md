@@ -15,13 +15,22 @@ Next.js 16 (App Router, Turbopack) + React 19. Package name `@skillforge/web`. G
 next.config.ts        loads the ROOT .env (process.loadEnvFile), transpilePackages: ["@skillforge/shared"]
 src/
   config.ts           server-only env, Zod-validated (API_URL, default http://127.0.0.1:3001)
-  lib/
-    api.ts            getApiStatus(apiUrl, fetchFn): GET /health/ready, validated with shared ReadinessResponseSchema; never throws
-    api.test.ts       fake fetch: ready, 503, wrong URL path, unreachable, non-JSON, contract violation
+  lib/                pure functions, each with a test next to it
+    api.ts            getApiStatus(apiUrl, fetchFn): GET /health/ready, validated with the shared schema; never throws
+    describe-status.ts  ApiStatus → footer sentence (names the fixing command in development only)
+    navigation.ts     NAV_ITEMS, isCurrentSection
+    format-elapsed.ts seconds → "12:05" / "1:02:05"
+  components/         one component + its .module.css each
+    AppShell          frame of every page: skip link, nav, timer, content, status footer
+    NavLinks          client; sidebar on desktop, bottom bar on phones
+    TimerIndicator    client; idle, or ticking from session.startedAt (AppShell passes null until Task 6)
+    SystemStatus      async server component in the footer, inside Suspense
+    PageHeader, EmptyState, Button, TextField, Badge
   app/
-    layout.tsx        <html>/<body>, metadata, imports globals.css
-    page.tsx          "/" Server Component: awaits getApiStatus, renders the System status list
-    globals.css       placeholder tokens (light/dark); real design system comes before Phase 1 screens
+    globals.css       design tokens (light/dark) + base styles
+    layout.tsx        fonts (next/font), metadata title template, AppShell
+    page.tsx, syllabus/, problems/, sessions/   placeholders until their tasks
+    design/           /design: every component on one page; 404 in production
 ```
 
 ## Patterns
@@ -29,7 +38,9 @@ src/
 - **Server Components by default**; `"use client"` only for interactive leaves (state, effects, event handlers).
 - Data: fetch in Server Components, server-to-server to `API_URL` (no CORS, URL never reaches the browser). Use `cache: "no-store"` for live data. Validate every response with a schema from `@skillforge/shared`.
 - API helpers in `src/lib/` take an injectable `fetchFn` so tests don't need a running API.
-- New page: `src/app/<route>/page.tsx` (default export, required by Next). Shared UI goes in `src/components/` (create when needed).
+- **Styling:** CSS Modules + the tokens in `globals.css`. Never write a raw color or size in a component; add a token if one is missing. `--ember` is only for something live right now (a running timer). New shared component: add it to `/design`.
+- One primary button per screen.
+- New page: `src/app/<route>/page.tsx` (default export, required by Next). Shared UI goes in `src/components/`.
 - Status/meaning is never conveyed by color alone (text + `data-tone`).
 
 ## Gotchas
@@ -40,4 +51,5 @@ src/
 - Only `NEXT_PUBLIC_*` variables reach the browser; never put secrets there.
 - Relative imports use `.ts`/`.tsx` extensions like the rest of the repo.
 - Lint: `@next/eslint-plugin-next` (core-web-vitals) + `eslint-plugin-react-hooks`; warnings fail lint.
-- Not built yet: Tailwind/design system, component tests (Testing Library), browser→API calls (CORS), PWA (Phase 2).
+- `next/font` downloads IBM Plex from Google at build time, so the first build needs internet.
+- Not built yet: component tests (Testing Library), browser→API calls (CORS), PWA (Phase 2).

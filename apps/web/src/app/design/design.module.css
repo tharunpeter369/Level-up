@@ -1,0 +1,32 @@
+.groups {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.group {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.heading {
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.fields {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 28rem;
+}
+
+.timer {
+  max-width: 14rem;
+}

@@ -1,0 +1,24 @@
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-8);
+  border: 1px dashed var(--control-line);
+  border-radius: var(--radius);
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.text {
+  max-width: 60ch;
+  color: var(--muted);
+}
+
+@media (max-width: 47.99rem) {
+  .empty {
+    padding: var(--space-6) var(--space-4);
+  }
+}
