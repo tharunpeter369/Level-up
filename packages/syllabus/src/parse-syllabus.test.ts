@@ -186,11 +186,11 @@ describe("Step 7: the real syllabus", () => {
     realSyllabus.split("\n").filter((line) => new RegExp(`^(-|\\d+\\.) \\[${tag}\\] `).test(line))
       .length;
 
-  it("finds all 8 modules and every tagged topic", () => {
+  it("finds all 9 modules and every tagged topic", () => {
     const { modules } = parseSyllabus(realSyllabus);
     const topics = modules.flatMap((m) => m.sections.flatMap((s) => s.topics));
 
-    expect(modules.map((m) => m.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(modules.map((m) => m.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(topics.filter((t) => t.tier === "core")).toHaveLength(countTagged("Core"));
     expect(topics.filter((t) => t.tier === "adv")).toHaveLength(countTagged("Adv"));
   });
