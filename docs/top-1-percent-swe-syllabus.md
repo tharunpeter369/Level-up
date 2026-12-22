@@ -125,7 +125,7 @@ This is the main filter at top companies. Run it continuously, 1 to 2 problems a
 - 250 to 350 total problems, including about 50 hards
 - Weak patterns re-solved until they feel easy
 
-**Done when:** You can solve an unseen medium in 20 to 25 minutes with an optimal solution while explaining your thinking, identify the pattern of a new problem within about 5 minutes, and make real progress on hards.
+**Done when:** You can solve an unseen medium in 20 to 25 minutes with an optimal solution while explaining your thinking; identify the pattern of a new problem within about 5 minutes; and make real progress on hards.
 
 ---
 
@@ -201,7 +201,7 @@ This round usually decides your level (mid vs senior), which strongly affects yo
 - [Core] Practice: autocomplete, infinite-scroll feed, image carousel, chat UI, design system
 - [Adv] Offline support, real-time collaboration, micro-frontends
 
-**Done when:** You can drive a 45-minute design without prompting, back every choice with trade-offs, do quick estimations, and go deep on any component the interviewer picks.
+**Done when:** You can drive a 45-minute design without prompting; back every choice with trade-offs; do quick estimations; and go deep on any component the interviewer picks.
 
 ---
 
@@ -242,7 +242,7 @@ Common at Amazon, Microsoft, Uber, and many Indian product companies, often as a
 - [Core] Refactoring techniques and code smells
 - [Adv] Thread-safe designs and concurrency in LLD
 
-**Done when:** You can design and code a working, extensible solution to an LLD problem in 60 to 90 minutes in a typed language (TypeScript or Java), and explain how it would handle new requirements.
+**Done when:** You can design and code a working, extensible solution to an LLD problem in 60 to 90 minutes in a typed language (TypeScript or Java); and explain how it would handle new requirements.
 
 ---
 
@@ -298,7 +298,7 @@ Your 4 years of MERN experience is an asset. Turn it from "can build with it" in
 - [Core] Aggregation pipeline
 - [Adv] Transactions, replica sets, sharding
 
-**Done when:** You can explain how every layer of your stack works internally, and confidently debug a slow page, a slow API, or a memory leak in production.
+**Done when:** You can explain how every layer of your stack works internally; and confidently debug a slow page, a slow API, or a memory leak in production.
 
 ---
 
@@ -359,7 +359,7 @@ This is your biggest opportunity right now. Full-stack developers who can ship r
 2. **AI agent:** automates a real multi-step workflow using tools/MCP, with guardrails and logging
 3. **AI feature in a full product:** a complete MERN/Next.js app where AI is one well-integrated part
 
-**Done when:** You've shipped at least one AI feature end to end with evals, monitoring, and cost controls, and can explain its design trade-offs in an interview.
+**Done when:** You've shipped at least one AI feature end to end with evals, monitoring, and cost controls; and can explain its design trade-offs in an interview.
 
 ---
 
