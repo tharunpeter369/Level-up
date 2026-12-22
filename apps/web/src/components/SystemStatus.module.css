@@ -1,0 +1,4 @@
+.status[data-tone="bad"] {
+  color: var(--bad);
+  font-weight: 500;
+}
