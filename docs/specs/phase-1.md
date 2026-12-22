@@ -162,7 +162,7 @@ GitHub login and sessions (Phase 2 · first task) · flashcards, spaced repetiti
 | 1   | Error handler, response format                                                                   | Claude (done)                                      |
 | 2   | Schema + migration for the tables above; single-user mode + seed (SU-1, SU-2); `data-model.md`   | Claude, author reviewed the SQL (done)             |
 | 3   | Syllabus edits (semicolons, tags) + parser (tests first) + import script                         | Claude, at the author's request (done)             |
-| 4   | UI basics: tokens, layout, navigation                                                            | Claude                                             |
+| 4   | UI basics: tokens, layout, navigation                                                            | Claude (done)                                      |
 | 5   | Problem log                                                                                      | Claude                                             |
 | 6   | Study sessions: timer, manual entry, `/sessions` page with a topic picker                        | Claude                                             |
 | 7   | Syllabus, module and topic pages + status; adds the Start button and session list to topic pages | Claude                                             |

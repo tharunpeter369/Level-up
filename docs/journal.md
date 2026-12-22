@@ -84,3 +84,9 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Syllabus "Done when" paragraphs now separate skills with semicolons (IMP-6).
 - Started as a learning-mode task; after steps 1-3 the author asked Claude to finish it, so the parser is off the learning-mode list. Effort saved for login, rate limiter and SQL.
 - Part B, import: `pnpm db:seed` now also imports the syllabus. Matches rows by stable id, updates changes, archives what left the file (never deletes), all in one transaction. Refuses a file with no topics, which would otherwise archive everything. 6 integration tests, incl. rollback on failure. Tagged 3.4, 4.3, 7.5 and 8.1 (47 items) as Core.
+
+## Phase 1, Task 4: UI basics
+
+- Design tokens (light/dark), CSS Modules, IBM Plex via `next/font`, app shell with navigation (sidebar on desktop, bottom bar on phones), timer indicator, status footer, and Button/TextField/Badge/EmptyState/PageHeader. No new dependencies; Tailwind not needed.
+- Rule: orange ("ember") only for something live, so a forgotten timer stands out.
+- `/design` (development only) shows every component. Screenshots caught what tests couldn't: the grey label had the same color as the page. All text contrast is at least 4.5:1 in both themes.
