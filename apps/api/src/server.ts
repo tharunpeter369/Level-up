@@ -3,6 +3,8 @@ import { buildApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { createDb } from "./db/client.ts";
 import { pingDatabase } from "./modules/health/health.repository.ts";
+import { SINGLE_USER_ID } from "./modules/users/single-user.ts";
+import { findUserById } from "./modules/users/users.repository.ts";
 
 const config = loadConfig();
 
@@ -41,8 +43,23 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 try {
   await app.listen({ host: config.API_HOST, port: config.API_PORT });
+  await warnIfNotSeeded();
 } catch (error) {
   app.log.error(error, "Failed to start server");
   await pool.end();
   process.exitCode = 1;
+}
+
+/**
+ * Single-user mode needs its user row (SU-1). Runs only once the server is up, and warns rather
+ * than crashes: /health and /health/ready must keep working when the DB is down or not seeded.
+ */
+async function warnIfNotSeeded(): Promise<void> {
+  try {
+    if (!(await findUserById(db, SINGLE_USER_ID))) {
+      app.log.warn("No user in the database yet. Run `pnpm db:migrate` and `pnpm db:seed`.");
+    }
+  } catch (error) {
+    app.log.warn({ err: error }, "Couldn't check for the single user (is the database running?)");
+  }
 }

@@ -10,25 +10,59 @@ Moved from sections 6 and 7 of `skillforge-project-plan.md`. This file is now th
 - All timestamps are `timestamptz` in UTC. Day-based logic (streaks, quests) uses the user's `timezone`.
 - Foreign keys always have an index.
 
-## Content
+## Phase 1 tables (built)
 
-| Table                 | Key columns                                                        | Notes                                   |
-| --------------------- | ------------------------------------------------------------------ | --------------------------------------- |
-| `users`               | id, email, name, github_id, timezone, settings (jsonb)             | Timezone matters for streaks and quests |
-| `sessions`            | id, user_id, expires_at                                            | Cookie sessions (Phase 1)               |
-| `modules`             | id, slug, title, sort_order, done_when (text[])                    | Seeded from syllabus                    |
-| `topics`              | id, module_id, parent_id, slug, title, tier (core/adv), sort_order | Subtopics via parent_id                 |
-| `topic_prerequisites` | topic_id, prerequisite_id                                          | Drives the skill tree                   |
-| `problems`            | id, title, url, difficulty, summary, patterns (text[])             | Summary in your own words only          |
+Source of truth: `apps/api/src/db/schema.ts`, migration `apps/api/drizzle/0001_phase1_core_schema.sql`. Spec: `docs/specs/phase-1.md`.
 
-## Progress
+### Users
 
-| Table                 | Key columns                                                                                                   | Notes                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `user_topic_progress` | user_id, topic_id, status, mastery_score, mastery_level                                                       | Updated by mastery job |
-| `done_when_checks`    | user_id, module_id, check_index, passed_at                                                                    |                        |
-| `problem_attempts`    | id, user_id, problem_id, solved, hints_used, solution_viewed, duration_sec, language, code, ai_review (jsonb) | Source for analytics   |
-| `study_sessions`      | id, user_id, topic_id, started_at, ended_at                                                                   |                        |
+| Table   | Key columns                                | Notes                                                                                                   |
+| ------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `users` | id, name, timezone, created_at, updated_at | One row in Phase 1 (fixed id `SINGLE_USER_ID`, created by `pnpm db:seed`). Phase 2 adds email/github_id |
+
+### Syllabus content (imported, shared by all users; archived, never deleted)
+
+| Table             | Key columns                                                                          | Rules                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `modules`         | id, **number** (unique), title, sort_order, archived_at                              | `number` is the identity across re-imports                                                                                          |
+| `sections`        | id, module_id, **number** (unique, "2.2"/"6.0"), title, sort_order, archived_at      | Replaces the old `topics.parent_id`                                                                                                 |
+| `topics`          | id, module_id, section_id, slug, title, tier (`core`/`adv`), sort_order, archived_at | Unique (module_id, slug); composite FK (section_id, module_id) → sections(id, module_id): a topic's section is always in its module |
+| `done_when_items` | id, module_id, slug, text, sort_order, archived_at                                   | Unique (module_id, slug). Replaces `done_when text[]`                                                                               |
+
+Content foreign keys use `ON DELETE RESTRICT`: a module, section or topic can't be deleted while anything points at it.
+
+### Per-user progress
+
+| Table                 | Key columns                                    | Rules                                                                          |
+| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------ |
+| `user_topic_progress` | **PK (user_id, topic_id)**, status, updated_at | status enum: not_started, learning, done, needs_revision. No row = not_started |
+| `notes`               | id, user_id, topic_id, body_md                 | Unique (user_id, topic_id); body ≤ 50,000 chars (check)                        |
+| `done_when_checks`    | **PK (user_id, item_id)**, passed_at           | A row means "passed"; unticking deletes it                                     |
+
+### Problem log
+
+| Table              | Key columns                                                                                             | Rules                                                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `problems`         | id, user_id, title, url, normalized_url, normalized_title, difficulty (`easy`/`medium`/`hard`), summary | Unique (user_id, normalized_url); partial unique (user_id, normalized_title) **where normalized_url is null**; unique (id, user_id) for the composite FK; title 1–200, summary ≤ 280 (checks) |
+| `problem_topics`   | **PK (problem_id, topic_id)**                                                                           | Patterns (1–3 per problem, enforced by the app); cascades with the problem                                                                                                                    |
+| `problem_attempts` | id, user_id, problem_id, attempted_on (`date`), solved_without_help                                     | **Composite FK (problem_id, user_id) → problems(id, user_id)**: an attempt can only belong to its own user's problem; cascades with the problem                                               |
+
+### Study sessions
+
+| Table            | Key columns                                                        | Rules                                                                                                               |
+| ---------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `study_sessions` | id, user_id, topic_id, started_at, ended_at (null = running), note | Partial unique (user_id) **where ended_at is null**: one running timer; check: finished sessions last 1–600 minutes |
+
+**Deleting a user** cascades to everything they own (`ON DELETE CASCADE` on every `user_id`), ready for "delete my account" in Phase 9.
+
+## Later phases (planned, not built)
+
+| Table                 | Key columns                                                                    | Phase            |
+| --------------------- | ------------------------------------------------------------------------------ | ---------------- |
+| `sessions`            | id, user_id, expires_at                                                        | 2 (cookie login) |
+| `topic_prerequisites` | topic_id, prerequisite_id                                                      | 5 (skill tree)   |
+| `user_topic_progress` | + mastery_score, mastery_level                                                 | 5                |
+| `problem_attempts`    | + hints_used, solution_viewed, duration_sec, language, code, ai_review (jsonb) | 3–4              |
 
 ## Memory engine
 
@@ -61,15 +95,17 @@ Moved from sections 6 and 7 of `skillforge-project-plan.md`. This file is now th
 
 ## Key API endpoints (starting set)
 
+The full Phase 1 list is in `docs/specs/phase-1.md` ("API endpoints").
+
 | Method and path                 | Purpose                                                    | Phase |
 | ------------------------------- | ---------------------------------------------------------- | ----- |
 | `GET /health`                   | Liveness check                                             | 0     |
 | `GET /health/ready`             | Readiness: 200 if the database answers, else 503           | 0     |
-| `GET /auth/github` and callback | Login with GitHub                                          | 1     |
-| `POST /auth/logout`             | End session                                                | 1     |
+| `GET /auth/github` and callback | Login with GitHub                                          | 2     |
+| `POST /auth/logout`             | End session                                                | 2     |
 | `GET /syllabus`                 | Module and topic tree with your progress                   | 1     |
 | `PATCH /topics/:id/progress`    | Update status                                              | 1     |
-| `POST /problems/:id/attempts`   | Log an attempt (emits `ProblemSolved`)                     | 1     |
+| `POST /problems`                | Log a problem (new problem, or new attempt: spec PROB-2)   | 1     |
 | `GET /me/dashboard`             | Dashboard data                                             | 1     |
 | `GET /reviews/due`              | Today's review queue                                       | 2     |
 | `POST /reviews/:cardId`         | Submit a rating (updates FSRS state, emits `CardReviewed`) | 2     |

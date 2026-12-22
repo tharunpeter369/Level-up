@@ -6,14 +6,14 @@ Node 24 runs the TypeScript source directly (type stripping): no build step, no 
 
 - `pnpm dev`: `node --watch` on `src/server.ts`, port 3001, pretty logs. Needs `pnpm db:up`.
 - `pnpm --filter @skillforge/api test`: unit tests (no Docker) · `pnpm test:int`: Testcontainers tests (Docker)
-- `pnpm db:generate`: diff `src/db/schema.ts` → new SQL in `drizzle/` · `pnpm db:migrate`: apply pending migrations
+- `pnpm db:generate`: diff `src/db/schema.ts` → new SQL in `drizzle/` · `pnpm db:migrate`: apply pending migrations · `pnpm db:seed`: create/update the single user from `.env` (`DEFAULT_USER_NAME`, `DEFAULT_USER_TIMEZONE`)
 
 ## File map
 
 ```
 src/
-  server.ts          entry: loadConfig → createDb → buildApp → listen; SIGINT/SIGTERM graceful shutdown; closes pool onClose
-  app.ts             buildApp(deps): Fastify + Zod type provider, registers route plugins. No listen → tests use app.inject()
+  server.ts          entry: loadConfig → createDb → buildApp → listen; warns if the single user isn't seeded; graceful shutdown
+  app.ts             buildApp(deps): Zod type provider, error handling, current user (deps.currentUserId), route plugins. No listen → tests use app.inject()
   config.ts          Zod-validated env (NODE_ENV, API_HOST, API_PORT, LOG_LEVEL, DATABASE_URL). New env var: add here + .env.example
   config.test.ts
   lib/
@@ -23,7 +23,11 @@ src/
   db/
     client.ts        createDb(url, { onIdleClientError }) → { db, pool }: pg.Pool (max 10, connect timeout 5s,
                      statement_timeout 10s) + Drizzle. Always has a pool 'error' listener (see Gotchas)
-    schema.ts        Drizzle table definitions (empty until Phase 1)
+    schema.ts        Phase 1 tables + enums; the DB enforces the spec's rules (unique, check, partial unique, composite FK). See docs/data-model.md
+    seed.ts          seedSingleUser (idempotent upsert, SU-1), loadSeedConfig, isValidTimeZone (IANA names only, not "IST")
+    run-seed.ts      CLI entry for `pnpm db:seed` (Task 3 adds the syllabus import)
+    seed.test.ts
+    schema.int.test.ts  Testcontainers: each test tries to break one schema rule and expects Postgres to refuse
     migrate.ts       runMigrations(url): the only migration code path (CLI, tests, CI, prod)
     run-migrations.ts  CLI entry for `pnpm db:migrate`
     db.int.test.ts   Testcontainers: pgvector enabled, idempotent migrations, survives dropped idle connection,
@@ -31,8 +35,13 @@ src/
   modules/
     health/          GET /health (liveness, never touches DB), GET /health/ready (select 1 → 200 or 503 + warn log)
       health.routes.ts  health.repository.ts (pingDatabase)  health.test.ts
+    users/
+      single-user.ts   SINGLE_USER_ID + registerCurrentUser(app, id): sets request.userId on every request (SU-2)
+      users.repository.ts  upsertUser, findUserById
+      single-user.test.ts
 drizzle/
-  0000_enable_pgvector.sql   custom migration; meta/ = drizzle-kit journal + snapshots (generated, don't hand-edit)
+  0000_enable_pgvector.sql   custom migration
+  0001_phase1_core_schema.sql  Phase 1 tables (generated from schema.ts); meta/ = drizzle-kit journal + snapshots (generated, don't hand-edit)
 drizzle.config.ts    drizzle-kit config (generate only)
 ```
 
@@ -53,4 +62,6 @@ drizzle.config.ts    drizzle-kit config (generate only)
 - Unit tests must not need Docker; anything touching Postgres is `*.int.test.ts`.
 - **Errors:** never build error responses by hand. Throw an `AppError` subclass (from services too: they know nothing about HTTP) and let the error handler format it. Unexpected errors are logged in full and answered with a generic 500; never put internals in a message.
 - `registerErrorHandling(app)` must run before any route plugin is registered (plugins inherit the handler that exists when they register).
-- Not built yet: single-user decorator + seeded user (Phase 1 Task 2, needs the users table), auth/sessions (Phase 2).
+- **Every user-owned query filters by `request.userId`** (SU-3). Never take a user id from the request body or params.
+- Postgres constraint violations surface as `DrizzleQueryError` with the SQLSTATE on `.cause.code` (23505 unique, 23503 foreign key, 23514 check). Repositories should translate the expected ones into `ConflictError`/`ValidationError`.
+- Not built yet: auth/sessions (Phase 2; replaces `registerCurrentUser`).

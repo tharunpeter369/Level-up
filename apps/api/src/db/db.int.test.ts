@@ -1,13 +1,19 @@
+import { readdirSync } from "node:fs";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app.ts";
 import { pingDatabase } from "../modules/health/health.repository.ts";
 import { createDb } from "./client.ts";
-import { runMigrations } from "./migrate.ts";
+import { MIGRATIONS_FOLDER, runMigrations } from "./migrate.ts";
 
 // Same image as compose.yaml, so tests match local development.
 const POSTGRES_IMAGE = "pgvector/pgvector:pg18";
+
+/** Number of .sql migration files in apps/api/drizzle. */
+function migrationFileCount(): number {
+  return readdirSync(MIGRATIONS_FOLDER).filter((file) => file.endsWith(".sql")).length;
+}
 
 describe("database (real Postgres via Testcontainers)", () => {
   let container: StartedPostgreSqlContainer | undefined;
@@ -47,8 +53,9 @@ describe("database (real Postgres via Testcontainers)", () => {
       const result = await db.execute<{ count: string }>(
         sql`select count(*) from drizzle.__drizzle_migrations`,
       );
-      // Postgres returns count(*) as a string (bigint can exceed JS's safe integers).
-      expect(result.rows[0]?.count).toBe("1");
+      // One row per migration file, however many there are (a hard-coded "1" broke when the
+      // second migration arrived). Postgres returns count(*) as a string (bigint).
+      expect(Number(result.rows[0]?.count)).toBe(migrationFileCount());
     } finally {
       await pool.end();
     }

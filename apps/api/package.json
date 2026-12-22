@@ -10,7 +10,8 @@
     "test": "vitest run --exclude \"**/*.int.test.ts\"",
     "test:int": "vitest run .int.test.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=../../.env src/db/run-migrations.ts"
+    "db:migrate": "node --env-file-if-exists=../../.env src/db/run-migrations.ts",
+    "db:seed": "node --env-file-if-exists=../../.env src/db/run-seed.ts"
   },
   "dependencies": {
     "@fastify/swagger": "^9.9.5",
