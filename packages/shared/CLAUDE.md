@@ -10,6 +10,7 @@ src/
   errors.ts       ErrorCodeSchema, ErrorResponseSchema: the { error: { code, message, details? } } contract (spec X-1)
   health.ts       HealthResponseSchema (/health), ReadinessResponseSchema (/health/ready)
   health.test.ts
+  problems.ts     problem log: form fields, list query/page, detail, match. The `error:` texts are shown in the web form
 ```
 
 ## Rules

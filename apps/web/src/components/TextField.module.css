@@ -16,6 +16,12 @@
   background: var(--surface);
 }
 
+textarea.input {
+  min-height: 5.5rem;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+
 .input::placeholder {
   color: var(--muted);
 }

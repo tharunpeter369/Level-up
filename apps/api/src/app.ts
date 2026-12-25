@@ -6,6 +6,8 @@ import {
 } from "fastify-type-provider-zod";
 import { registerErrorHandling } from "./lib/error-handler.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
+import { problemsRoutes } from "./modules/problems/problems.routes.ts";
+import type { ProblemsService } from "./modules/problems/problems.service.ts";
 import { registerCurrentUser, SINGLE_USER_ID } from "./modules/users/single-user.ts";
 
 export interface AppDependencies {
@@ -13,6 +15,8 @@ export interface AppDependencies {
   logger?: FastifyServerOptions["logger"];
   /** Single-user mode (SU-2): every request acts as this user. Tests can pass another id. */
   currentUserId?: string;
+  /** Left out by tests that don't need it; its routes then don't exist. */
+  problemsService?: ProblemsService;
 }
 
 /**
@@ -23,6 +27,7 @@ export async function buildApp({
   checkDatabase,
   logger = false,
   currentUserId = SINGLE_USER_ID,
+  problemsService,
 }: AppDependencies) {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
 
@@ -35,6 +40,7 @@ export async function buildApp({
   registerCurrentUser(app, currentUserId);
 
   await app.register(healthRoutes, { checkDatabase });
+  if (problemsService) await app.register(problemsRoutes, { service: problemsService });
 
   return app;
 }

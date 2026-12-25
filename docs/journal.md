@@ -90,3 +90,22 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Design tokens (light/dark), CSS Modules, IBM Plex via `next/font`, app shell with navigation (sidebar on desktop, bottom bar on phones), timer indicator, status footer, and Button/TextField/Badge/EmptyState/PageHeader. No new dependencies; Tailwind not needed.
 - Rule: orange ("ember") only for something live, so a forgotten timer stands out.
 - `/design` (development only) shows every component. Screenshots caught what tests couldn't: the grey label had the same color as the page. All text contrast is at least 4.5:1 in both themes.
+
+## 2026-12-23 — Phase 1, Task 5: problem log
+
+- API: `/problems` (list with filters, log, view, edit, delete) and `/attempts/:id` (edit, delete). Web: list, form, detail and edit pages, using server actions. No new dependencies.
+- Logging the same problem again adds an attempt. Links are compared in a simplified form, so `http://www.leetcode.com/problems/x/description/?a=1` and `https://leetcode.com/problems/x` are the same problem.
+- The list uses a cursor ("continue after this row") instead of page numbers, so logging a problem while paging never repeats or skips a row.
+- "Today" is the day in the user's time zone. In UTC, a problem solved at 1 am in India would get yesterday's date.
+- No controller file: each handler would only have passed the call on. Conventions updated.
+- Tests: integration tests for every endpoint, unit tests for the rules, plus a full run in a real browser (log with the keyboard only, log again, filter, edit, delete).
+
+- Review found bugs the tests had missed. Logging a problem again with a blank summary erased the stored one. Links that differ only after `?` counted as one problem on every site (PROB-2 changed). Deleting the last two attempts at the same moment left an empty problem, because a transaction doesn't make others wait: fixed with a row lock (`SELECT … FOR UPDATE`). Each has a test that failed before the fix.
+- Second review: correcting a wrong link kept the first problem's details, so the form now remembers which values it filled in itself. Input that JavaScript accepts but Postgres refuses (null character, year 0, 31 February in a page cursor) returned a 500 and now returns a 400.
+- Third review: changing the title of a filled-in problem and pressing Enter renamed the wrong problem, because the lookup ran on blur and Enter doesn't leave the field. Saving now checks first, and stops if the check changed any field.
+
+## 2026-12-23 — Syllabus: Module 9 (full-stack AI and FDE)
+
+- Forward Deployed Engineer postings are growing fast, and the syllabus lacked the customer side: discovery, scoping, demos, deploying in someone else's cloud. Added Module 9 with 18 topics; it builds on Modules 5 to 7 instead of repeating them.
+- MERN stays the main stack. Python comes last: many FDE postings ask for it, but not all.
+- Terraform moved from [Adv] to [Core].

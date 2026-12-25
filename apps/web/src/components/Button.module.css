@@ -8,10 +8,11 @@
   border-radius: var(--radius);
   background: var(--surface);
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.button:hover:enabled {
+.button:hover:not(:disabled) {
   background: var(--sunken);
 }
 
@@ -21,7 +22,7 @@
   color: var(--surface);
 }
 
-.button[data-variant="primary"]:hover:enabled {
+.button[data-variant="primary"]:hover:not(:disabled) {
   opacity: 0.88;
 }
 
@@ -30,7 +31,7 @@
   color: var(--bad);
 }
 
-.button[data-variant="danger"]:hover:enabled {
+.button[data-variant="danger"]:hover:not(:disabled) {
   background: var(--bad-soft);
 }
 

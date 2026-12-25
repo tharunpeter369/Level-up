@@ -1,7 +1,7 @@
 # Top 1% Software Engineer Syllabus
 
 **For:** A MERN developer with ~4 years of experience
-**Goal:** Become genuinely job-ready for top-tier product companies (FAANG/MAANG, top AI companies, high-paying startups) and a strong engineer in the AI era.
+**Goal:** Become genuinely job-ready for top-tier product companies (FAANG/MAANG, top AI companies, high-paying startups), including full-stack AI and Forward Deployed Engineer (FDE) roles, and a strong engineer in the AI era.
 
 ---
 
@@ -20,6 +20,7 @@
 | Modern relevance           | AI-focused roles and projects  | 7      |
 | Ownership and maturity     | Behavioral round               | 8      |
 | Communication              | Every round                    | 8      |
+| Working with customers     | FDE case and role-play rounds  | 9      |
 
 **How to work through it:**
 
@@ -315,7 +316,7 @@ These are the skills that make you trusted with production systems, and they com
 - [Core] **Security:** authentication and authorization, secrets management, hashing vs encryption, encryption at rest and in transit
 - [Core] **Linux and shell** fluency
 - [Core] **Writing:** design docs/RFCs, clear PR descriptions, incident postmortems
-- [Adv] Infrastructure as code (Terraform)
+- [Core] Infrastructure as code (Terraform)
 - [Adv] Incident response and on-call practices
 
 **Done when:** You can take a service from code to a tested, monitored, secure production deployment on your own.
@@ -407,6 +408,46 @@ Prepare 10 to 12 stories in **STAR format** (Situation, Task, Action, Result), e
 
 ---
 
+## Module 9: Full-Stack AI & Forward Deployed Engineering
+
+A Forward Deployed Engineer (FDE) builds and ships software directly with a customer, inside the customer's own systems. This module adds what Modules 5 (MERN), 6 (DevOps), and 7 (AI) don't cover, so study those first.
+
+### 9.1 Building and Deploying for Customers
+
+- [Core] AI chat interfaces in React: streaming answers, showing sources, handling errors, collecting user feedback
+- [Core] Integrating unfamiliar APIs: reading the docs, webhooks, rate limits, keeping data in sync
+- [Core] Data pipelines: importing, cleaning, and checking messy customer data
+- [Core] Company login and permissions: SSO with SAML and OpenID Connect, roles, keeping each customer's data separate
+- [Core] Deploying in a customer's cloud: containers, Terraform, secrets, limited permissions, rollback
+- [Core] Debugging with limited access: asking for the right logs, reproducing the problem, ruling out causes
+- [Adv] Private networks and data privacy: VPNs, private connections, data location rules, audit logs
+
+### 9.2 Working With Customers
+
+- [Core] Discovery: asking questions that find the real problem behind the request
+- [Core] Scoping: turning a vague goal into a small first version
+- [Core] Measuring business results: agreeing on a number before building, then reporting it
+- [Core] Demos and explaining technical choices to non-engineers
+- [Core] Difficult conversations: saying no, delays, and questions you can't answer yet
+- [Adv] Prototype to production: handover, documentation, and turning one customer's need into a product feature
+
+### 9.3 FDE Interview Practice
+
+- [Core] Problem breakdown case: turn a vague business goal into a design in 60 minutes (practice at least 5)
+- [Core] Customer role play: run a discovery call with a friend playing a difficult customer (practice at least 3)
+- [Core] Take-home build: ship a small working app in one week, record a walkthrough, and defend your choices
+
+### 9.4 Python (learn this last)
+
+Many FDE and AI jobs ask for Python. Keep JavaScript or TypeScript for DSA; the goal here is to be useful in a Python codebase, not to switch languages.
+
+- [Core] Python for TypeScript developers: syntax, type hints, packages, virtual environments, pytest
+- [Adv] A small AI service with FastAPI and Pydantic
+
+**Done when:** You can turn a vague customer problem into a small, scoped first version; deploy it in a cloud account you don't own; explain its business result to a non-engineer; and read, change, and test a small Python service.
+
+---
+
 ## Roadmap
 
 Assumes you're working full-time and can give about **12 to 15 hours a week**. With more time, you can compress this to 6 to 8 months.
@@ -433,11 +474,14 @@ Assumes you're working full-time and can give about **12 to 15 hours a week**. W
 - LLD practice problems
 - Cloud, Docker, CI/CD, and observability (Module 6)
 - AI project 2 with RAG or agents, plus evals
+- Building and deploying for customers (Module 9.1), using AI project 2 as the practice project
 
 ### Phase 4: Interview Mode (Months 10 to 12)
 
 - Mock interviews every week
 - Behavioral story bank finalized
+- Customer skills and FDE interview practice (Module 9.2, 9.3)
+- Python (Module 9.4), once the rest is in maintenance mode
 - Company-tagged LeetCode questions for your targets
 - Resume polished, referrals requested, applications sent
 - Everything else in maintenance mode (light daily revision)
@@ -517,6 +561,7 @@ You're ready to interview at top companies when you can honestly tick all of the
 - [ ] 2 to 3 production-grade projects deployed, at least one involving AI
 - [ ] 10 to 12 STAR stories with measurable results
 - [ ] 10+ mock interviews completed, with feedback applied
+- [ ] For FDE roles: 5 problem breakdown cases and 3 customer role plays practiced
 - [ ] One-page, impact-focused resume reviewed by someone else
 - [ ] Referrals lined up for your target companies
 
