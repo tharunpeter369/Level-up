@@ -110,7 +110,7 @@ describe("importSyllabus (real Postgres via Testcontainers)", () => {
     const file = new URL("../../../../../docs/top-1-percent-swe-syllabus.md", import.meta.url);
     const summary = await run(readFileSync(file, "utf8"));
 
-    expect(summary.modules).toBe(8);
+    expect(summary.modules).toBe(9);
     const patterns = await db
       .select({ title: topics.title })
       .from(topics)

@@ -17,6 +17,10 @@ src/
   config.ts           server-only env, Zod-validated (API_URL, default http://127.0.0.1:3001)
   lib/                pure functions, each with a test next to it
     api.ts            getApiStatus(apiUrl, fetchFn): GET /health/ready, validated with the shared schema; never throws
+    api-client.ts     callApi(schema, path, options): every other API call; returns { ok, data } or { ok, error }, doesn't throw
+    page-data.ts      dataOrErrorPage(result): the data, or the 404 page (404, or 400 for a wrong address), or the error page
+    problem-prefill.ts  fills in a known problem's details; remembers which values it filled in, so typed ones are never replaced
+    problem-text.ts   difficulty labels, short pattern names, dates, API errors by form field
     describe-status.ts  ApiStatus → footer sentence (names the fixing command in development only)
     navigation.ts     NAV_ITEMS, isCurrentSection
     format-elapsed.ts seconds → "12:05" / "1:02:05"
@@ -25,11 +29,17 @@ src/
     NavLinks          client; sidebar on desktop, bottom bar on phones
     TimerIndicator    client; idle, or ticking from session.startedAt (AppShell passes null until Task 6)
     SystemStatus      async server component in the footer, inside Suspense
-    PageHeader, EmptyState, Button, TextField, Badge
+    PageHeader, EmptyState, Button, ButtonLink (link that looks like a button), TextField, Badge
+    ConfirmButton     client; a delete button that asks first, in place
   app/
     globals.css       design tokens (light/dark) + base styles
     layout.tsx        fonts (next/font), metadata title template, AppShell
-    page.tsx, syllabus/, problems/, sessions/   placeholders until their tasks
+    error.tsx, not-found.tsx   shown when a page throws / calls notFound()
+    problems/         list + filters (page.tsx), new/, [id]/, [id]/edit/
+      actions.ts      server actions: every change to problems and attempts goes through here
+      ProblemForm     client; used by both "log" and "edit"
+      PatternPicker   client; type to search, Enter to pick
+    page.tsx, syllabus/, sessions/   placeholders until their tasks
     design/           /design: every component on one page; 404 in production
 ```
 
@@ -37,6 +47,8 @@ src/
 
 - **Server Components by default**; `"use client"` only for interactive leaves (state, effects, event handlers).
 - Data: fetch in Server Components, server-to-server to `API_URL` (no CORS, URL never reaches the browser). Use `cache: "no-store"` for live data. Validate every response with a schema from `@skillforge/shared`.
+- **Changes** (create, edit, delete): a server action in the route's `actions.ts` → `callApi` → `revalidatePath` → `redirect`. On failure, return the error so the form can show it. A server action is a public endpoint: the API must validate everything.
+- Filters live in the URL (`?difficulty=easy`), not in state, so they survive refresh and can be bookmarked.
 - API helpers in `src/lib/` take an injectable `fetchFn` so tests don't need a running API.
 - **Styling:** CSS Modules + the tokens in `globals.css`. Never write a raw color or size in a component; add a token if one is missing. `--ember` is only for something live right now (a running timer). New shared component: add it to `/design`.
 - One primary button per screen.

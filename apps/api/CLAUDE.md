@@ -20,6 +20,7 @@ src/
     errors.ts        AppError + NotFoundError, ValidationError (with details), ConflictError, ForbiddenError: services throw these
     error-handler.ts registerErrorHandling(app): every error → { error: { code, message, details? } }; unknown → logged + generic 500
     error-handler.test.ts  one test per error path (test-only routes added before inject)
+    calendar-day.ts  the calendar day (YYYY-MM-DD) in the user's time zone; test next to it
   db/
     client.ts        createDb(url, { onIdleClientError }) → { db, pool }: pg.Pool (max 10, connect timeout 5s,
                      statement_timeout 10s) + Drizzle. Always has a pool 'error' listener (see Gotchas)
@@ -35,6 +36,13 @@ src/
   modules/
     health/          GET /health (liveness, never touches DB), GET /health/ready (select 1 → 200 or 503 + warn log)
       health.routes.ts  health.repository.ts (pingDatabase)  health.test.ts
+    problems/          the problem log (spec PROB-1..6); the example to copy for new modules
+      problems.routes.ts      /problems, /problems/form-options, /problems/match, /problems/:id, /attempts/:id
+      problems.service.ts     rules: same problem → new attempt, no future dates, page cursor. Declares the repository interface it needs
+      problems.repository.ts  Drizzle queries, all filtered by user; unique violation → ConflictError
+      normalize.ts            link/title → the form used to recognize the same problem
+      problems.service.test.ts  the rules with a fake repository (no database)
+      problems.int.test.ts    every endpoint against real Postgres
     syllabus/
       import-syllabus.ts  importSyllabus(db, parsed, now): compares with stored rows; create/update/archive in one transaction
       import-syllabus.int.test.ts  re-import, archive/restore, rollback, real syllabus
@@ -48,9 +56,9 @@ drizzle/
 drizzle.config.ts    drizzle-kit config (generate only)
 ```
 
-## Adding a feature module (e.g. `problems`)
+## Adding a feature module (copy `problems`)
 
-1. `src/modules/problems/`: `problems.routes.ts` (FastifyPluginAsyncZod, Zod schemas from `@skillforge/shared`), `problems.controller.ts`, `problems.service.ts` (pure logic, no Fastify/Drizzle imports), `problems.repository.ts` (Drizzle), tests next to each.
+1. `src/modules/<name>/`: `<name>.routes.ts` (FastifyPluginAsyncZod, Zod schemas from `@skillforge/shared`), `<name>.service.ts` (pure logic, no Fastify/Drizzle imports), `<name>.repository.ts` (Drizzle), tests next to each. Add a controller only when handlers do more than call the service.
 2. Pass dependencies in through `buildApp()` / plugin options (like `checkDatabase`) so unit tests can use fakes.
 3. Register the plugin in `app.ts`. Add request/response schemas to `packages/shared`.
 4. Tables: edit `src/db/schema.ts` → `pnpm db:generate` → read the SQL → `pnpm db:migrate`; update `docs/data-model.md`.

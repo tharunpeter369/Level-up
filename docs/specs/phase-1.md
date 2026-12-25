@@ -52,7 +52,7 @@ Parsing rules:
 - **IMP-7** **Stable identity:** a topic's id is a slug of its title (`arrays-and-hashing`), unique within its module. An optional `{#custom-id}` at the end of a line overrides it (stripped from the title), so a topic can be renamed without losing progress.
 - **IMP-8** **Re-import:** same id → title, tier, order and section are updated. New id → created. Id no longer in the file → marked `archived_at`, **never deleted**; its progress, notes and problem links stay. An archived topic that reappears is restored. Because ids are unique **within a module**, moving a topic to a different module counts as removing it and adding a new one: the old one (with its progress) is archived. This is a known rule, not a bug.
 - **IMP-9** The import runs in **one transaction**: if parsing or writing fails, nothing changes.
-- **IMP-10** The import prints a summary: `modules 8 · sections N · topics N (+created, ~updated, -archived) · done-when items N`.
+- **IMP-10** The import prints a summary: `modules 9 · sections N · topics N (+created, ~updated, -archived) · done-when items N`.
 - **IMP-11** The parser is a pure function (`string → ParsedSyllabus`) in `packages/syllabus`, unit-tested with no database. The import script is separate.
 
 Parser test cases (written first, from these rules): every rule above, plus an empty file, a module with no sections, an untagged list item (ignored), a section with only untagged items (not imported), bold text in a title, a `{#id}` override, a duplicate title within a module (error naming both lines), and a golden test against the real syllabus (8 modules; Core and Adv counts match the file).
@@ -86,9 +86,9 @@ Parser test cases (written first, from these rules): every rule above, plus an e
   - **Date** (default today in the user's timezone; not in the future)
   - **Summary** (optional, up to 280 characters, in your own words)
 - **PROB-2** Logging a problem whose link (or, without a link, title) is already logged does **not** create a duplicate problem; it adds a new **attempt** to the existing one. (Re-solving is tracked from day one; Phase 2's re-solve queue builds on it.)
-  **Field ownership:** title, link, difficulty, patterns and summary belong to the **problem**; solved-without-help and date belong to the **attempt**. When the entered link (or title) matches an existing problem, the form pre-fills its problem fields; any changes **update** the problem, and the attempt is added.
+  **Field ownership:** title, link, difficulty, patterns and summary belong to the **problem**; solved-without-help and date belong to the **attempt**. When the entered link (or title) matches an existing problem, the form pre-fills its problem fields; any changes **update** the problem, and the attempt is added. A link or summary left blank keeps the stored one; clearing it is done on the edit page.
   "Already logged" is decided on normalized values:
-  - **Link:** lowercase the host, drop `www.`, the query string, the fragment and trailing slashes, and remove a trailing `/description` or `/solutions` path segment. So `http://www.leetcode.com/problems/two-sum/description/?envType=study` and `https://leetcode.com/problems/two-sum` are the same problem.
+  - **Link:** lowercase the host, drop `www.`, the fragment and trailing slashes, and remove a trailing `/description` or `/solutions` path segment. On LeetCode only `/problems/<name>` counts. The query string is dropped on sites where the path names the problem (LeetCode, NeetCode, HackerRank, GeeksforGeeks, Codeforces, CodeChef); elsewhere it is kept, because it can name the problem (`problem.aspx?num=1000`), without tracking values such as `utm_source`. So `http://www.leetcode.com/problems/two-sum/description/?envType=study` and `https://leetcode.com/problems/two-sum` are the same problem.
   - **Title** (only when the new entry has no link): case-insensitive, with leading/trailing spaces trimmed and inner whitespace collapsed.
   - **Both directions:** when the new entry has a link and no problem has that normalized link, a link-less problem with the same normalized title is matched, and the link is added to it. So "Two Sum" logged without a link, then later with its link, stays one problem.
   - The normalized link is stored and unique per user (enforced by the database, not only the app).
@@ -163,7 +163,7 @@ GitHub login and sessions (Phase 2 · first task) · flashcards, spaced repetiti
 | 2   | Schema + migration for the tables above; single-user mode + seed (SU-1, SU-2); `data-model.md`   | Claude, author reviewed the SQL (done)             |
 | 3   | Syllabus edits (semicolons, tags) + parser (tests first) + import script                         | Claude, at the author's request (done)             |
 | 4   | UI basics: tokens, layout, navigation                                                            | Claude (done)                                      |
-| 5   | Problem log                                                                                      | Claude                                             |
+| 5   | Problem log                                                                                      | Claude (done)                                      |
 | 6   | Study sessions: timer, manual entry, `/sessions` page with a topic picker                        | Claude                                             |
 | 7   | Syllabus, module and topic pages + status; adds the Start button and session list to topic pages | Claude                                             |
 | 8   | Notes (Markdown + preview)                                                                       | Claude                                             |
