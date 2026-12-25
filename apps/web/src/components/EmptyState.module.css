@@ -3,11 +3,12 @@
   justify-items: start;
   gap: var(--space-3);
   padding: var(--space-8);
-  border: 1px dashed var(--control-line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
+  background: var(--bg);
 }
 
 .title {
+  font-family: var(--font-heading);
   font-size: var(--text-lg);
   font-weight: 600;
 }
@@ -15,6 +16,7 @@
 .text {
   max-width: 60ch;
   color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 @media (max-width: 47.99rem) {

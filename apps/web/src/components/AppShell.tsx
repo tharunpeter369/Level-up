@@ -5,7 +5,7 @@ import { NavLinks } from "./NavLinks.tsx";
 import { SystemStatus } from "./SystemStatus.tsx";
 import { TimerIndicator } from "./TimerIndicator.tsx";
 
-/** The frame around every page: navigation, running timer, page content, system status. */
+/** The frame around every page: left rail (nav + timer + status) and calm main canvas. */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className={styles.shell}>
@@ -15,7 +15,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <header className={styles.side}>
         <Link href="/" className={styles.brand}>
-          SkillForge
+          <span className={styles.mark} aria-hidden="true">
+            S
+          </span>
+          <span>SkillForge</span>
         </Link>
         <NavLinks />
         <div className={styles.timer}>
@@ -24,17 +27,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <div className={styles.page}>
-        <main id="content" tabIndex={-1} className={styles.content}>
-          {children}
-        </main>
-        <footer className={styles.footer}>
-          {/* Suspense: the page appears at once, and the status fills in when the API answers. */}
-          <Suspense fallback="Checking the API…">
-            <SystemStatus />
-          </Suspense>
-        </footer>
-      </div>
+      <main id="content" tabIndex={-1} className={styles.content}>
+        <div className={styles.inner}>{children}</div>
+      </main>
+
+      <footer className={styles.footer}>
+        {/* Suspense: the page appears at once, and the status fills in when the API answers. */}
+        <Suspense fallback="Checking the API…">
+          <SystemStatus />
+        </Suspense>
+      </footer>
     </div>
   );
 }
