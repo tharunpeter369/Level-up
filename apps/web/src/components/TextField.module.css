@@ -4,6 +4,7 @@
 }
 
 .label {
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 
@@ -13,7 +14,26 @@
   padding-inline: var(--space-3);
   border: 1px solid var(--control-line);
   border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
+}
+
+.input:hover {
+  border-color: var(--muted);
+}
+
+.input:focus {
   background: var(--surface);
+  border-color: var(--primary);
+}
+
+textarea.input {
+  min-height: 5.5rem;
+  padding-block: var(--space-2);
+  resize: vertical;
 }
 
 .input::placeholder {
@@ -26,7 +46,7 @@
 
 .message {
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 
 .message[data-error] {

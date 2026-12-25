@@ -13,7 +13,12 @@
   padding-inline: var(--space-3);
   border-radius: var(--radius);
   color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
   text-decoration: none;
+  transition:
+    background-color var(--motion-fast),
+    color var(--motion-fast);
 }
 
 .link:hover {
@@ -22,8 +27,8 @@
 }
 
 .link[aria-current] {
-  color: var(--ink);
-  background: var(--bg);
+  color: var(--on-primary-soft);
+  background: var(--primary-soft);
   font-weight: 600;
 }
 
@@ -31,8 +36,9 @@
   .nav {
     position: fixed;
     inset: auto 0 0;
+    z-index: 2;
     padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
-    background: var(--surface);
+    background: var(--bg);
     border-top: 1px solid var(--line);
   }
 
@@ -42,7 +48,7 @@
 
   .link {
     justify-content: center;
-    padding-inline: 0;
-    font-size: var(--text-sm);
+    padding-inline: var(--space-1);
+    font-size: var(--text-xs);
   }
 }

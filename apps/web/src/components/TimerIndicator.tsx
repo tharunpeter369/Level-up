@@ -38,6 +38,10 @@ function RunningTimer({ session }: { session: RunningSession }) {
     now === null ? "--:--" : formatElapsed(now - Date.parse(session.startedAt) / 1000);
   return (
     <div className={styles.running}>
+      <div className={styles.meta}>
+        <span className={styles.dot} aria-hidden="true" />
+        <span className={styles.state}>Running</span>
+      </div>
       <span className={styles.topic}>{session.topicTitle}</span>
       <span role="timer" aria-label="Time studied" className={styles.time}>
         {elapsed}

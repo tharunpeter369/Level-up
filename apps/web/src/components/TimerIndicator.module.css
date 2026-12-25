@@ -1,5 +1,5 @@
 .idle {
-  padding-inline: var(--space-3);
+  padding-inline: var(--space-2);
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -8,13 +8,36 @@
   display: grid;
   gap: var(--space-1);
   padding: var(--space-3);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   background: var(--ember-soft);
+  color: var(--ember);
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--ember-dot);
+  flex-shrink: 0;
+}
+
+.state {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .topic {
   overflow: hidden;
+  color: var(--ember);
   font-size: var(--text-sm);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -29,13 +52,17 @@
 
 @media (max-width: 47.99rem) {
   .running {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-2);
     padding: var(--space-1) var(--space-3);
   }
 
+  .state {
+    display: none;
+  }
+
   .time {
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
   }
 }
