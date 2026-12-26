@@ -7,6 +7,8 @@ import { createProblemsRepository } from "./modules/problems/problems.repository
 import { createProblemsService } from "./modules/problems/problems.service.ts";
 import { createStudySessionsRepository } from "./modules/study-sessions/study-sessions.repository.ts";
 import { createStudySessionsService } from "./modules/study-sessions/study-sessions.service.ts";
+import { createSyllabusRepository } from "./modules/syllabus/syllabus.repository.ts";
+import { createSyllabusService } from "./modules/syllabus/syllabus.service.ts";
 import { SINGLE_USER_ID } from "./modules/users/single-user.ts";
 import { findUserById } from "./modules/users/users.repository.ts";
 
@@ -31,6 +33,7 @@ const app = await buildApp({
     createStudySessionsRepository(db),
     () => new Date(),
   ),
+  syllabusService: createSyllabusService(createSyllabusRepository(db), () => new Date()),
 });
 
 // Runs during app.close(): release database connections before the process exits.

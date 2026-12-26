@@ -10,6 +10,8 @@ import { problemsRoutes } from "./modules/problems/problems.routes.ts";
 import type { ProblemsService } from "./modules/problems/problems.service.ts";
 import { studySessionsRoutes } from "./modules/study-sessions/study-sessions.routes.ts";
 import type { StudySessionsService } from "./modules/study-sessions/study-sessions.service.ts";
+import { syllabusRoutes } from "./modules/syllabus/syllabus.routes.ts";
+import type { SyllabusService } from "./modules/syllabus/syllabus.service.ts";
 import { registerCurrentUser, SINGLE_USER_ID } from "./modules/users/single-user.ts";
 
 export interface AppDependencies {
@@ -20,6 +22,7 @@ export interface AppDependencies {
   /** Left out by tests that don't need it; its routes then don't exist. */
   problemsService?: ProblemsService;
   studySessionsService?: StudySessionsService;
+  syllabusService?: SyllabusService;
 }
 
 /**
@@ -32,6 +35,7 @@ export async function buildApp({
   currentUserId = SINGLE_USER_ID,
   problemsService,
   studySessionsService,
+  syllabusService,
 }: AppDependencies) {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
 
@@ -48,6 +52,7 @@ export async function buildApp({
   if (studySessionsService) {
     await app.register(studySessionsRoutes, { service: studySessionsService });
   }
+  if (syllabusService) await app.register(syllabusRoutes, { service: syllabusService });
 
   return app;
 }
