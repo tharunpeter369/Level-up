@@ -1,9 +1,11 @@
 import { ProblemDetailSchema, ProblemFormOptionsSchema } from "@skillforge/shared";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageHeader } from "../../../components/PageHeader.tsx";
 import { callApi } from "../../../lib/api-client.ts";
 import { dataOrErrorPage } from "../../../lib/page-data.ts";
 import { ProblemForm } from "../ProblemForm.tsx";
+import styles from "../problems.module.css";
 
 export const metadata: Metadata = { title: "Log a problem" };
 
@@ -21,6 +23,9 @@ export default async function NewProblemPage({ searchParams }: PageProps<"/probl
       : null;
   return (
     <>
+      <Link href="/problems" className={styles.back}>
+        ← Problems
+      </Link>
       <PageHeader title={problem ? "Log another attempt" : "Log a problem"} />
       <ProblemForm mode="log" patterns={patterns} today={today} problem={problem} />
     </>

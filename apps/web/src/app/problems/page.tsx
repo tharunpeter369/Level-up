@@ -98,25 +98,40 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
             : "They may have been deleted since you opened the list."}
         </EmptyState>
       ) : (
-        <ul className={styles.list}>
-          {items.map((problem) => (
-            <li key={problem.id} className={styles.item}>
-              <div className={styles.main}>
-                <Link href={`/problems/${problem.id}`} className={styles.title}>
-                  {problem.title}
-                </Link>
-                <ProblemLabels difficulty={problem.difficulty} patterns={problem.patterns} />
-              </div>
-              <div className={styles.latest}>
-                <div className={styles.result}>
-                  {problem.lastSolvedWithoutHelp ? "Solved without help" : "Needed help"}
+        <>
+          <div className={styles.metaRow}>
+            <span>
+              {String(items.length)} {items.length === 1 ? "problem" : "problems"} · newest first
+            </span>
+          </div>
+          <ul className={styles.list}>
+            {items.map((problem) => (
+              <li key={problem.id} className={styles.item}>
+                <div className={styles.main}>
+                  <Link href={`/problems/${problem.id}`} className={styles.title}>
+                    {problem.title}
+                  </Link>
+                  <ProblemLabels difficulty={problem.difficulty} patterns={problem.patterns} />
                 </div>
-                {formatDay(problem.lastAttemptedOn)}
-                {problem.attemptCount > 1 ? `, ${String(problem.attemptCount)} attempts` : null}
-              </div>
-            </li>
-          ))}
-        </ul>
+                <div className={styles.latest}>
+                  <div
+                    className={styles.result}
+                    data-tone={problem.lastSolvedWithoutHelp ? "ok" : "warn"}
+                  >
+                    <span className={styles.resultDot} aria-hidden="true" />
+                    {problem.lastSolvedWithoutHelp ? "Solved without help" : "Needed help"}
+                  </div>
+                  <span>
+                    {formatDay(problem.lastAttemptedOn)}
+                    {problem.attemptCount > 1
+                      ? ` · ${String(problem.attemptCount)} attempts`
+                      : null}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {nextCursor ? (

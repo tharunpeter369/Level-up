@@ -31,9 +31,12 @@ export function AttemptRow({
   if (!isEditing) {
     return (
       <li className={styles.item}>
-        <div>
-          <div>{formatDay(attempt.attemptedOn)}</div>
-          <div>{attempt.solvedWithoutHelp ? "Solved without help" : "Needed help"}</div>
+        <div className={styles.attemptMain}>
+          <div className={styles.attemptDate}>{formatDay(attempt.attemptedOn)}</div>
+          <div className={styles.result} data-tone={attempt.solvedWithoutHelp ? "ok" : "warn"}>
+            <span className={styles.resultDot} aria-hidden="true" />
+            {attempt.solvedWithoutHelp ? "Solved without help" : "Needed help"}
+          </div>
         </div>
         <div className={styles.actions}>
           <Button
