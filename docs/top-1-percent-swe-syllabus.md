@@ -59,6 +59,8 @@ These are what separate engineers who understand systems from those who only kno
 - [Core] Indexes: B-trees, composite and covering indexes, when an index doesn't help
 - [Core] Transactions and ACID, isolation levels and their anomalies (dirty reads, phantom reads, etc.)
 - [Core] Normalization vs denormalization
+- [Core] Row locking, deadlocks, and concurrency control (SELECT ... FOR UPDATE, optimistic vs pessimistic locking)
+- [Core] Zero-downtime database migrations (expand-and-contract pattern, safe indexes, backfills)
 - [Adv] B-trees vs LSM trees, write-ahead logs, MVCC vs locking
 - [Adv] Query planners and reading EXPLAIN output
 
@@ -158,6 +160,9 @@ This round usually decides your level (mid vs senior), which strongly affects yo
 - [Core] Authentication and authorization: sessions, JWT, OAuth 2.0
 - [Core] Retries with exponential backoff, timeouts, circuit breakers
 - [Core] Monolith vs microservices, and when each is right
+- [Core] Dual-write problem and Transactional Outbox pattern
+- [Core] Distributed locks and leases (Redis/Postgres locks, TTL, fencing tokens)
+- [Core] Backpressure, load shedding, and graceful degradation
 - [Adv] Distributed transactions: two-phase commit, sagas
 - [Adv] Event-driven architecture, CQRS, event sourcing
 
@@ -283,7 +288,8 @@ Your 4 years of MERN experience is an asset. Turn it from "can build with it" in
 - [Core] State management: Context, Redux Toolkit or Zustand, TanStack Query for server state
 - [Core] Accessibility basics
 - [Adv] Fiber architecture, concurrent features, Suspense
-- [Adv] Server Components and the Next.js App Router
+- [Core] Server Components and the Next.js App Router
+- [Core] Forms, Server Actions, and mutation security (validate everything server-side, authz, optimistic UI)
 
 ### 5.5 Browser and Web Performance
 
@@ -312,6 +318,8 @@ These are the skills that make you trusted with production systems, and they com
 - [Core] **Cloud (AWS or GCP):** compute (EC2, Lambda), storage (S3), databases (RDS, DynamoDB), queues (SQS), IAM, VPC basics
 - [Core] **Containers:** Docker in depth, Kubernetes fundamentals
 - [Core] **CI/CD:** GitHub Actions, deployment strategies (blue-green, canary, feature flags)
+- [Core] **Practical CI/CD & DevOps:** build caching, lockfiles, preview/staging environments, health and readiness probes, rollback plans, dependency auditing
+- [Core] **Debugging & reading unfamiliar code:** reproducing flaky bugs, race conditions, timezone bugs, flame graphs, and bisecting regressions
 - [Core] **Observability:** structured logging, metrics, distributed tracing (OpenTelemetry), alerts, SLOs
 - [Core] **Security:** authentication and authorization, secrets management, hashing vs encryption, encryption at rest and in transit
 - [Core] **Linux and shell** fluency
@@ -344,6 +352,8 @@ This is your biggest opportunity right now. Full-stack developers who can ship r
 
 - [Core] Evaluation: building eval datasets, LLM-as-judge, regression testing for prompts
 - [Core] Cost and latency optimization, caching, rate limits
+- [Core] Context and cost internals: prompt caching, semantic caching, token budgets, context compaction, structured-output retries
+- [Core] AI data privacy: PII redaction, zero-data-retention APIs, and when to self-host open models
 - [Core] Hallucination mitigation, prompt injection and AI security
 - [Core] LLM observability and tracing
 - [Adv] AI system design ("design ChatGPT", "design a RAG system for 10M documents")
@@ -352,6 +362,7 @@ This is your biggest opportunity right now. Full-stack developers who can ship r
 
 - [Core] Use tools like Claude Code and Cursor daily to move faster
 - [Core] Review AI-generated code critically: correctness, security, performance
+- [Core] Agent harness engineering: deterministic guardrails, hooks, sandboxing, human-in-the-loop approval gates, fallback chains, and circuit breakers
 - [Core] **Rule:** while learning (especially DSA), solve problems yourself first and use AI only to review afterward
 
 ### 7.5 Projects (build 2 to 3, production-grade)
@@ -396,6 +407,7 @@ Prepare 10 to 12 stories in **STAR format** (Situation, Task, Action, Result), e
 - Always clarify the problem before coding
 - Think out loud, state trade-offs, and say when you're making an assumption
 - Test your own code before the interviewer asks
+- Push back with product judgment: explain when NOT to build something, and tie trade-offs to business impact
 
 ### 8.4 Interview Execution
 
