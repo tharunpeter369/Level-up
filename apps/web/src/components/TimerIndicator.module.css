@@ -11,6 +11,12 @@
   border-radius: var(--radius-md);
   background: var(--ember-soft);
   color: var(--ember);
+  text-decoration: none;
+  transition: opacity var(--motion-fast);
+}
+
+.running:hover {
+  opacity: 0.9;
 }
 
 .meta {

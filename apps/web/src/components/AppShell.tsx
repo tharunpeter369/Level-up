@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { ActiveTimer } from "./ActiveTimer.tsx";
 import styles from "./AppShell.module.css";
 import { NavLinks } from "./NavLinks.tsx";
 import { SystemStatus } from "./SystemStatus.tsx";
@@ -22,8 +23,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <NavLinks />
         <div className={styles.timer}>
-          {/* Task 6 passes the running session here. */}
-          <TimerIndicator session={null} />
+          <Suspense fallback={<TimerIndicator session={null} />}>
+            <ActiveTimer />
+          </Suspense>
         </div>
       </header>
 

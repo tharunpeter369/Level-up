@@ -21,13 +21,15 @@ src/
     page-data.ts      dataOrErrorPage(result): the data, or the 404 page (404, or 400 for a wrong address), or the error page
     problem-prefill.ts  fills in a known problem's details; remembers which values it filled in, so typed ones are never replaced
     problem-text.ts   difficulty labels, short pattern names, dates, API errors by form field
+    session-text.ts   minutes → "1h 05m" and Monday-Sunday week ranges
     describe-status.ts  ApiStatus → footer sentence (names the fixing command in development only)
     navigation.ts     NAV_ITEMS, isCurrentSection
     format-elapsed.ts seconds → "12:05" / "1:02:05"
   components/         one component + its .module.css each
     AppShell          frame of every page: skip link, nav, timer, content, status footer
     NavLinks          client; sidebar on desktop, bottom bar on phones
-    TimerIndicator    client; idle, or ticking from session.startedAt (AppShell passes null until Task 6)
+    ActiveTimer       async server component in the rail, loads GET /study-sessions/current
+    TimerIndicator    client; idle, or ticking ember link to /sessions (click opens Stop)
     SystemStatus      async server component in the footer, inside Suspense
     PageHeader, EmptyState, Button, ButtonLink (link that looks like a button), TextField, Badge
     ConfirmButton     client; a delete button that asks first, in place
@@ -39,7 +41,8 @@ src/
       actions.ts      server actions: every change to problems and attempts goes through here
       ProblemForm     client; used by both "log" and "edit"
       PatternPicker   client; type to search, Enter to pick
-    page.tsx, syllabus/, sessions/   placeholders until their tasks
+    sessions/         live timer, manual entry, Mon-Sun week groups (TopicPicker combobox)
+    page.tsx, syllabus/   placeholders until their tasks
     design/           /design: every component on one page; 404 in production
 ```
 
