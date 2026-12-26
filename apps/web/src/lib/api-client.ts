@@ -13,7 +13,7 @@ export interface ApiFailure {
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiFailure };
 
 export interface ApiRequest {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   /** Undefined and empty values are left out of the URL. */
   query?: Record<string, string | undefined>;

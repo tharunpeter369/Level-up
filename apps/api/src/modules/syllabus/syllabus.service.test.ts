@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import { NotFoundError } from "../../lib/errors.ts";
+import {
+  createSyllabusService,
+  type RawSyllabusTopic,
+  type SyllabusRepository,
+} from "./syllabus.service.ts";
+
+const USER_ID = "00000000-0000-4000-8000-000000000001";
+const NOW = new Date("2026-12-26T10:00:00.000Z");
+
+const TOPICS: RawSyllabusTopic[] = [
+  {
+    id: "t1",
+    moduleId: "m1",
+    sectionId: "s1",
+    slug: "os",
+    title: "OS basics",
+    tier: "core",
+    sortOrder: 0,
+    status: "done",
+  },
+  {
+    id: "t2",
+    moduleId: "m1",
+    sectionId: "s1",
+    slug: "adv-fs",
+    title: "File systems",
+    tier: "adv",
+    sortOrder: 1,
+    status: "not_started",
+  },
+  {
+    id: "t3",
+    moduleId: "m2",
+    sectionId: "s2",
+    slug: "two-pointers",
+    title: "Two pointers",
+    tier: "core",
+    sortOrder: 0,
+    status: "learning",
+  },
+];
+
+function makeFakeRepo(): SyllabusRepository {
+  return {
+    async findTimezone() {
+      return "Asia/Kolkata";
+    },
+    async listTree() {
+      return {
+        modules: [
+          { id: "m1", number: 1, title: "CS Fundamentals", sortOrder: 0 },
+          { id: "m2", number: 2, title: "DSA", sortOrder: 1 },
+        ],
+        sections: [
+          { id: "s1", moduleId: "m1", number: "1.1", title: "OS", sortOrder: 0 },
+          { id: "s2", moduleId: "m2", number: "2.2", title: "Patterns", sortOrder: 0 },
+        ],
+        topics: TOPICS,
+        doneWhen: [{ moduleId: "m1", total: 2, done: 1 }],
+      };
+    },
+    async findModule(_u, id) {
+      return id === "m1"
+        ? { id: "m1", number: 1, title: "CS Fundamentals", sortOrder: 0 }
+        : undefined;
+    },
+    async listModuleTopics(_u, id) {
+      return TOPICS.filter((t) => t.moduleId === id);
+    },
+    async listModuleDoneWhen() {
+      return [
+        { id: "d1", moduleId: "m1", slug: "a", text: "Explain URL", sortOrder: 0, passedAt: NOW },
+        {
+          id: "d2",
+          moduleId: "m1",
+          slug: "b",
+          text: "Explain index",
+          sortOrder: 1,
+          passedAt: null,
+        },
+      ];
+    },
+    async findActiveDoneWhenItem(id) {
+      return id === "d1" ? { id: "d1" } : undefined;
+    },
+    async setDoneWhenCheck(_u, _i, passed, now) {
+      return passed ? now : null;
+    },
+    async findActiveTopic(_u, id) {
+      if (id !== "t3") return undefined;
+      return {
+        id: "t3",
+        slug: "two-pointers",
+        title: "Two pointers",
+        tier: "core",
+        status: "learning",
+        module: { id: "m2", number: 2, title: "DSA" },
+        section: { id: "s2", number: "2.2", title: "Patterns" },
+      };
+    },
+    async setTopicStatus() {
+      return undefined;
+    },
+    async listTopicSessions() {
+      return [
+        {
+          id: "sess-1",
+          topicId: "t3",
+          topicTitle: "Two pointers",
+          sectionNumber: "2.2",
+          startedAt: new Date("2026-12-26T06:30:00.000Z"),
+          endedAt: new Date("2026-12-26T07:15:00.000Z"),
+          note: "Practiced converging pointers",
+        },
+      ];
+    },
+    async listTopicProblems() {
+      return [
+        {
+          id: "p1",
+          title: "Container With Most Water",
+          difficulty: "medium",
+          attemptCount: 2,
+          lastAttemptedOn: "2026-12-26",
+          lastSolvedWithoutHelp: true,
+        },
+      ];
+    },
+  };
+}
+
+describe("syllabus service", () => {
+  it("counts Core and All progress accurately even when filtering rows", async () => {
+    const service = createSyllabusService(makeFakeRepo(), () => NOW);
+    const filtered = await service.list(USER_ID, { tier: "adv" });
+
+    expect(filtered.modules).toHaveLength(1);
+    const mod = filtered.modules[0];
+    expect(mod?.number).toBe(1);
+    expect(mod?.core).toEqual({ done: 1, total: 1 });
+    expect(mod?.all).toEqual({ done: 1, total: 2 });
+    expect(mod?.sections[0]?.topics.map((t) => t.id)).toEqual(["t2"]);
+  });
+
+  it("loads topic detail with total study minutes, local time, and linked problems", async () => {
+    const service = createSyllabusService(makeFakeRepo(), () => NOW);
+    const detail = await service.getTopic(USER_ID, "t3");
+
+    expect(detail.totalStudyMinutes).toBe(45);
+    expect(detail.sessions[0]?.localStartTime).toBe("12:00");
+    expect(detail.problems).toHaveLength(1);
+  });
+
+  it("throws NotFoundError for unknown modules, topics, and checklist items", async () => {
+    const service = createSyllabusService(makeFakeRepo(), () => NOW);
+
+    await expect(service.getModule(USER_ID, "missing")).rejects.toThrow(NotFoundError);
+    await expect(service.getTopic(USER_ID, "missing")).rejects.toThrow(NotFoundError);
+    await expect(service.updateTopicStatus(USER_ID, "missing", "done")).rejects.toThrow(
+      NotFoundError,
+    );
+    await expect(service.setDoneWhenCheck(USER_ID, "missing", { passed: true })).rejects.toThrow(
+      NotFoundError,
+    );
+  });
+});

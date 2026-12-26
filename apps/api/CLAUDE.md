@@ -49,6 +49,7 @@ src/
     syllabus/
       import-syllabus.ts  importSyllabus(db, parsed, now): compares with stored rows; create/update/archive in one transaction
       import-syllabus.int.test.ts  re-import, archive/restore, rollback, real syllabus
+      syllabus.routes.ts  syllabus.service.ts  syllabus.repository.ts  tests next to them (spec SYL-1..6)
     users/
       single-user.ts   SINGLE_USER_ID + registerCurrentUser(app, id): sets request.userId on every request (SU-2)
       users.repository.ts  upsertUser, findUserById
