@@ -11,6 +11,7 @@ src/
   health.ts       HealthResponseSchema (/health), ReadinessResponseSchema (/health/ready)
   health.test.ts
   problems.ts     problem log: form fields, list query/page, detail, match. The `error:` texts are shown in the web form
+  study-sessions.ts study sessions & live timer: start, stop, manual CRUD, Monday-week list
 ```
 
 ## Rules

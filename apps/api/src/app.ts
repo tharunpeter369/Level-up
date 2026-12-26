@@ -8,6 +8,8 @@ import { registerErrorHandling } from "./lib/error-handler.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 import { problemsRoutes } from "./modules/problems/problems.routes.ts";
 import type { ProblemsService } from "./modules/problems/problems.service.ts";
+import { studySessionsRoutes } from "./modules/study-sessions/study-sessions.routes.ts";
+import type { StudySessionsService } from "./modules/study-sessions/study-sessions.service.ts";
 import { registerCurrentUser, SINGLE_USER_ID } from "./modules/users/single-user.ts";
 
 export interface AppDependencies {
@@ -17,6 +19,7 @@ export interface AppDependencies {
   currentUserId?: string;
   /** Left out by tests that don't need it; its routes then don't exist. */
   problemsService?: ProblemsService;
+  studySessionsService?: StudySessionsService;
 }
 
 /**
@@ -28,6 +31,7 @@ export async function buildApp({
   logger = false,
   currentUserId = SINGLE_USER_ID,
   problemsService,
+  studySessionsService,
 }: AppDependencies) {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
 
@@ -41,6 +45,9 @@ export async function buildApp({
 
   await app.register(healthRoutes, { checkDatabase });
   if (problemsService) await app.register(problemsRoutes, { service: problemsService });
+  if (studySessionsService) {
+    await app.register(studySessionsRoutes, { service: studySessionsService });
+  }
 
   return app;
 }
