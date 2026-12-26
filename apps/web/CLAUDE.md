@@ -38,7 +38,7 @@ src/
     problems/         list + filters (page.tsx), new/, [id]/, [id]/edit/
       actions.ts      server actions: every change to problems and attempts goes through here
       ProblemForm     client; used by both "log" and "edit"
-      PatternPicker   client; type to search, Enter to pick
+      PatternPicker   client; searchable combobox with 1-3 chips, Arrow keys + Enter + Backspace
     page.tsx, syllabus/, sessions/   placeholders until their tasks
     design/           /design: every component on one page; 404 in production
 ```
