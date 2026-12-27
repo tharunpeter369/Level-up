@@ -47,40 +47,44 @@ describe("isProtectedMigration", () => {
 });
 
 describe("bashViolation", () => {
-  it("blocks git commit and push in their common forms", () => {
+  it("blocks force pushes, direct pushes to main/master, and PR merges", () => {
     for (const cmd of [
-      "git commit -m 'x'",
-      "git push",
-      "git push -u origin main",
-      "git -C apps/api commit --amend",
-      "git --no-pager -c user.name=x commit -m y",
-      "pnpm test && git commit -am wip",
+      "git push origin main",
+      "git push -u origin master",
+      "git push origin HEAD:main",
+      "git push origin refs/heads/main",
+      "git push --force",
+      "git push -f origin issue-21",
+      "git push --force-with-lease origin issue-21",
+      "git push --all",
       "sh -c 'git push --force'",
-      'bash -c "git commit -m x"',
-      "cd apps/api; git push",
-      "pnpm lint || git commit -m x",
-      "echo start\ngit push",
-      "GIT_AUTHOR_NAME=x git commit -m y",
-      "env FOO=1 git push",
-      "result=$(git commit -m x)",
+      'bash -c "git push origin main"',
+      "pnpm test && git push origin main",
+      "gh pr merge 25",
+      "gh pr merge 25 --squash",
     ]) {
-      assert.match(bashViolation(cmd) ?? "", /git (commit|push)/, cmd);
+      assert.notEqual(bashViolation(cmd), null, cmd);
     }
   });
 
-  it("allows read-only and branch git commands", () => {
+  it("allows feature-branch commits/pushes and read-only git commands", () => {
     for (const cmd of [
       "git status --short",
       "git diff HEAD~1",
       "git log --oneline -5",
       "git switch -c task-7",
       "git show HEAD:apps/api/drizzle/meta/_journal.json",
-      "echo committing is the author's job",
+      "git commit -m 'Add note editor'",
+      "git -C apps/api commit --amend",
+      "git push",
+      "git push -u origin issue-21-markdown-notes",
+      "git push origin main-fix",
+      "echo committing is allowed on feature branches",
       "pnpm lint",
       // Mentions in text are not commands (this exact case was a real false positive):
-      'echo "run git commit later" >> docs/journal.md',
-      "grep -n 'git push' README.md",
-      "printf '%s' '- my own `git commit --dry-run` was blocked' >> docs/journal.md",
+      'echo "run git push origin main later" >> docs/journal.md',
+      "grep -n 'git push --force' README.md",
+      "printf '%s' '- `gh pr merge 1` was blocked' >> docs/journal.md",
       "git commit-graph verify",
     ]) {
       assert.equal(bashViolation(cmd), null, cmd);

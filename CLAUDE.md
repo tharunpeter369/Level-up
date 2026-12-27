@@ -58,7 +58,7 @@ Each app/package has its own `CLAUDE.md`: a file map (one line per key file), ho
 - Never edit a migration that has already been applied; create a new one.
 - No `any`. No secrets in code or logs; use env vars and update `.env.example`.
 - Keep changes small: one task per session. Stop and ask if scope grows.
-- Hooks (`.claude/settings.json`) enforce some of these: `git commit`/`git push` and `.env` access are blocked, committed migrations can't be edited, and edited files are auto-formatted. If a hook blocks you, follow its message; don't try to work around it. Changing a rule = change `.claude/hooks/lib.mjs` + its tests.
+- Hooks (`.claude/settings.json`) enforce some of these: force-pushes, direct pushes to `main`/`master`, `gh pr merge`, and `.env` access are blocked, committed migrations can't be edited, and edited files are auto-formatted. Feature-branch commits/pushes are allowed; merging PRs stays with the author. If a hook blocks you, follow its message; don't try to work around it. Changing a rule = change `.claude/hooks/lib.mjs` + its tests.
 
 ## Learning mode
 
