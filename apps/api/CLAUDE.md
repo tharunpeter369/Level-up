@@ -25,7 +25,7 @@ src/
   db/
     client.ts        createDb(url, { onIdleClientError }) → { db, pool }: pg.Pool (max 10, connect timeout 5s,
                      statement_timeout 10s) + Drizzle. Always has a pool 'error' listener (see Gotchas)
-    schema.ts        Phase 1 tables + enums; the DB enforces the spec's rules (unique, check, partial unique, composite FK). See docs/data-model.md
+    schema.ts        Phase 1 + Phase 2 tables + enums (sessions, cards, card_states, review_logs, xp_events, daily_quests, streaks). See docs/data-model.md
     seed.ts          seedSingleUser (idempotent upsert, SU-1), loadSeedConfig, isValidTimeZone (IANA names only, not "IST")
     run-seed.ts      CLI entry for `pnpm db:seed`: user + syllabus import
     seed.test.ts
@@ -35,6 +35,8 @@ src/
     db.int.test.ts   Testcontainers: pgvector enabled, idempotent migrations, survives dropped idle connection,
                      /health/ready against real DB
   modules/
+    cards/             flashcards CRUD + initial card_states transaction (spec CARD-1..5)
+      cards.routes.ts  cards.service.ts  cards.repository.ts  tests next to them
     health/          GET /health (liveness, never touches DB), GET /health/ready (select 1 → 200 or 503 + warn log)
       health.routes.ts  health.repository.ts (pingDatabase)  health.test.ts
     problems/          the problem log (spec PROB-1..6); the example to copy for new modules
@@ -57,6 +59,7 @@ src/
 drizzle/
   0000_enable_pgvector.sql   custom migration
   0001_phase1_core_schema.sql  Phase 1 tables (generated from schema.ts); meta/ = drizzle-kit journal + snapshots (generated, don't hand-edit)
+  0002_phase2_core_schema.sql  Phase 2 tables (users auth cols, sessions, cards, card_states, review_logs, xp_events, daily_quests, streaks)
 drizzle.config.ts    drizzle-kit config (generate only)
 ```
 

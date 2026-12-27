@@ -5,6 +5,8 @@ import {
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
 import { registerErrorHandling } from "./lib/error-handler.ts";
+import { cardsRoutes } from "./modules/cards/cards.routes.ts";
+import type { CardsService } from "./modules/cards/cards.service.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 import { problemsRoutes } from "./modules/problems/problems.routes.ts";
 import type { ProblemsService } from "./modules/problems/problems.service.ts";
@@ -20,6 +22,7 @@ export interface AppDependencies {
   /** Single-user mode (SU-2): every request acts as this user. Tests can pass another id. */
   currentUserId?: string;
   /** Left out by tests that don't need it; its routes then don't exist. */
+  cardsService?: CardsService;
   problemsService?: ProblemsService;
   studySessionsService?: StudySessionsService;
   syllabusService?: SyllabusService;
@@ -33,6 +36,7 @@ export async function buildApp({
   checkDatabase,
   logger = false,
   currentUserId = SINGLE_USER_ID,
+  cardsService,
   problemsService,
   studySessionsService,
   syllabusService,
@@ -48,6 +52,7 @@ export async function buildApp({
   registerCurrentUser(app, currentUserId);
 
   await app.register(healthRoutes, { checkDatabase });
+  if (cardsService) await app.register(cardsRoutes, { service: cardsService });
   if (problemsService) await app.register(problemsRoutes, { service: problemsService });
   if (studySessionsService) {
     await app.register(studySessionsRoutes, { service: studySessionsService });

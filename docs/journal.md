@@ -132,3 +132,9 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Web: `TopicNoteEditor` + safe `TopicNotePreview` (no `rehype-raw`, `target="_blank" rel="noopener noreferrer"` links), Edit/Preview tabs with arrow-key switching, `Ctrl/Cmd+S`, `beforeunload` + capture-phase `<Link>` unsaved-changes guard, and last-saved timestamp. Kept `Save note` secondary so `Start timer` stays the page's single primary button.
 - Review fixes: functional state update on blank-save clearing so typing mid-request isn't wiped, skipped non-`http(s)` links in the leave guard, removed raw `rgb(...)` tab shadow and `0.1rem` padding in `TopicNoteEditor.module.css`, and added a `notes` row-count assertion in `syllabus.int.test.ts`.
 - Checks: typecheck, lint (`--max-warnings 0`), format, unit tests (API 56, web 43), and `next build` passing. Real-Postgres integration tests (`pnpm test:int`) and manual browser check pending (Docker was not running locally).
+
+## 2026-12-27 — Phase 2, Task 2: Phase 2 schema migration + Cards CRUD API
+
+- Added `users` auth columns (`email`, `github_id`, `avatar_url`) and Phase 2 tables (`sessions`, `cards`, `card_states`, `review_logs`, `xp_events`, `daily_quests`, `streaks`) to `apps/api/src/db/schema.ts`, generated `apps/api/drizzle/0002_phase2_core_schema.sql`, and updated `docs/data-model.md`.
+- Added shared Zod contracts (`packages/shared/src/cards.ts`) and full `apps/api/src/modules/cards/` CRUD module (`GET/POST /cards`, `GET/PATCH/DELETE /cards/:id`) with initial `card_states` row created in one transaction, schedule-preserving edits, soft archive, cursor pagination, and user isolation.
+- Tests: unit tests (`cards.service.test.ts`) + `app.inject()` route validation tests (`cards.routes.test.ts`). Real-Postgres integration tests (`cards.int.test.ts`) and `pnpm db:migrate` pending locally until Docker is started.

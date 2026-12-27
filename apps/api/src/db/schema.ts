@@ -9,12 +9,14 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -43,18 +45,48 @@ export const topicStatusEnum = pgEnum("topic_status", [
   "needs_revision",
 ]);
 export const difficultyEnum = pgEnum("difficulty", ["easy", "medium", "hard"]);
+export const cardTypeEnum = pgEnum("card_type", [
+  "concept",
+  "pattern",
+  "complexity",
+  "output",
+  "cloze",
+  "resolve",
+]);
+export const cardSourceEnum = pgEnum("card_source", ["manual", "ai"]);
 
 // ── Users ────────────────────────────────────────────────────────────────────
 
-/** Phase 1 has exactly one row (SU-1). Phase 2 adds email/github_id for login. */
+/** Phase 1 has exactly one row (SU-1). Phase 2 adds GitHub login columns (AUTH-6). */
 export const users = pgTable("users", {
   id: id(),
   name: text("name").notNull(),
   /** IANA name, e.g. "Asia/Kolkata". Days and weeks are computed in this zone (STUDY-6). */
   timezone: text("timezone").notNull(),
+  email: text("email").unique(),
+  githubId: text("github_id").unique(),
+  avatarUrl: text("avatar_url"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Cookie sessions (AUTH-3): only the SHA-256 hash of the token is stored. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("sessions_user_id_idx").on(t.userId),
+    index("sessions_expires_at_idx").on(t.expiresAt),
+  ],
+);
 
 // ── Syllabus content (imported from Markdown; shared by all users) ──────────
 
@@ -312,4 +344,140 @@ export const studySessions = pgTable(
     index("study_sessions_user_started_at_idx").on(t.userId, t.startedAt),
     index("study_sessions_topic_id_idx").on(t.topicId),
   ],
+);
+
+// ── Phase 2: Memory engine (spec: docs/specs/phase-2.md) ─────────────────────
+
+export const cards = pgTable(
+  "cards",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "restrict" }),
+    /** Set only on auto-created `resolve` cards for logged problems (REV-3). */
+    problemId: uuid("problem_id"),
+    type: cardTypeEnum("type").notNull(),
+    front: text("front").notNull(),
+    back: text("back").notNull(),
+    source: cardSourceEnum("source").notNull().default("manual"),
+    archivedAt: archivedAt(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "cards_problem_owner_fk",
+      columns: [t.problemId, t.userId],
+      foreignColumns: [problems.id, problems.userId],
+    }).onDelete("cascade"),
+    uniqueIndex("cards_user_problem_unique")
+      .on(t.userId, t.problemId)
+      .where(sql`${t.problemId} IS NOT NULL`),
+    check("cards_front_length", sql`char_length(${t.front}) BETWEEN 1 AND 2000`),
+    check("cards_back_length", sql`char_length(${t.back}) BETWEEN 1 AND 5000`),
+    index("cards_user_id_idx").on(t.userId),
+    index("cards_topic_id_idx").on(t.topicId),
+  ],
+);
+
+export const cardStates = pgTable(
+  "card_states",
+  {
+    cardId: uuid("card_id")
+      .primaryKey()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    stability: doublePrecision("stability"),
+    difficulty: doublePrecision("difficulty"),
+    reps: integer("reps").notNull().default(0),
+    lapses: integer("lapses").notNull().default(0),
+    state: smallint("state").notNull().default(0),
+    lastReviewAt: timestamp("last_review_at", { withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("card_states_user_due_at_idx").on(t.userId, t.dueAt)],
+);
+
+export const reviewLogs = pgTable(
+  "review_logs",
+  {
+    id: id(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    rating: smallint("rating").notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }).notNull(),
+    elapsedDays: doublePrecision("elapsed_days"),
+    scheduledDays: doublePrecision("scheduled_days"),
+  },
+  (t) => [
+    check("review_logs_rating_range", sql`${t.rating} BETWEEN 1 AND 4`),
+    index("review_logs_user_reviewed_at_idx").on(t.userId, t.reviewedAt),
+    index("review_logs_card_id_idx").on(t.cardId),
+  ],
+);
+
+// ── Phase 2: Gamification ────────────────────────────────────────────────────
+
+export const xpEvents = pgTable(
+  "xp_events",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    amount: integer("amount").notNull(),
+    refType: text("ref_type"),
+    refId: uuid("ref_id"),
+    /** Idempotency key preventing double XP grants (XP-2). */
+    sourceKey: text("source_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("xp_events_user_source_key_unique").on(t.userId, t.sourceKey),
+    index("xp_events_user_created_at_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+export const dailyQuests = pgTable(
+  "daily_quests",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    type: text("type").notNull(),
+    target: integer("target").notNull(),
+    progress: integer("progress").notNull().default(0),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("daily_quests_user_date_type_unique").on(t.userId, t.date, t.type)],
+);
+
+export const streaks = pgTable(
+  "streaks",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    current: integer("current").notNull().default(0),
+    longest: integer("longest").notNull().default(0),
+    freezesAvailable: integer("freezes_available").notNull().default(0),
+    lastActiveDate: date("last_active_date", { mode: "string" }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("streaks_freezes_range", sql`${t.freezesAvailable} BETWEEN 0 AND 2`)],
 );
