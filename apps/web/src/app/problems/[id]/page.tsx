@@ -1,5 +1,6 @@
 import { ProblemDetailSchema, ProblemFormOptionsSchema } from "@skillforge/shared";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ButtonLink } from "../../../components/ButtonLink.tsx";
 import { PageHeader } from "../../../components/PageHeader.tsx";
 import { callApi } from "../../../lib/api-client.ts";
@@ -22,6 +23,9 @@ export default async function ProblemPage({ params }: PageProps<"/problems/[id]"
 
   return (
     <>
+      <Link href="/problems" className={styles.back}>
+        ← Problems
+      </Link>
       <PageHeader
         title={problem.title}
         action={

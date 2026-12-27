@@ -53,7 +53,11 @@ export function ProblemFilters({
         </select>
       </label>
       <Button type="submit">Filter</Button>
-      {isFiltered ? <Link href="/problems">Show all</Link> : null}
+      {isFiltered ? (
+        <Link href="/problems" className={styles.clearLink}>
+          Show all
+        </Link>
+      ) : null}
     </Form>
   );
 }

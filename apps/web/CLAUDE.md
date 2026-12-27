@@ -41,7 +41,7 @@ src/
     problems/         list + filters (page.tsx), new/, [id]/, [id]/edit/
       actions.ts      server actions: every change to problems and attempts goes through here
       ProblemForm     client; used by both "log" and "edit"
-      PatternPicker   client; type to search, Enter to pick
+      PatternPicker   client; searchable combobox with 1-3 chips, Arrow keys + Enter + Backspace
     sessions/         live timer, manual entry, Mon-Sun week groups (TopicPicker combobox)
     syllabus/         collapsible modules, URL filters, inline TopicStatusSelect
     modules/[id]/     Done-when checklist (DoneWhenChecklist)
