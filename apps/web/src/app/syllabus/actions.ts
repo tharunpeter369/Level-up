@@ -2,7 +2,9 @@
 // Server actions for syllabus status changes and "Done when" checks.
 import {
   DoneWhenCheckResponseSchema,
+  SaveTopicNoteResponseSchema,
   TopicProgressResponseSchema,
+  type TopicNote,
   type TopicStatus,
 } from "@skillforge/shared";
 import { revalidatePath } from "next/cache";
@@ -12,6 +14,8 @@ export type ProgressActionResult =
   { ok: true; status: TopicStatus } | { ok: false; error: ApiFailure };
 export type DoneWhenActionResult =
   { ok: true; passedAt: string | null; passedOn: string | null } | { ok: false; error: ApiFailure };
+export type NoteActionResult =
+  { ok: true; note: TopicNote | null } | { ok: false; error: ApiFailure };
 
 export async function setTopicStatus(
   topicId: string,
@@ -43,4 +47,15 @@ export async function setDoneWhenCheck(
   revalidatePath("/syllabus");
   revalidatePath(`/modules/${encodeURIComponent(moduleId)}`);
   return { ok: true, passedAt: result.data.passedAt, passedOn: result.data.passedOn };
+}
+
+export async function saveTopicNote(topicId: string, bodyMd: string): Promise<NoteActionResult> {
+  const result = await callApi(
+    SaveTopicNoteResponseSchema,
+    `/topics/${encodeURIComponent(topicId)}/note`,
+    { method: "PUT", body: { bodyMd } },
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  revalidatePath(`/topics/${encodeURIComponent(topicId)}`);
+  return { ok: true, note: result.data.note };
 }

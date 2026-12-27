@@ -16,6 +16,7 @@ import { SessionRow } from "../../sessions/SessionRow.tsx";
 import sessionStyles from "../../sessions/sessions.module.css";
 import styles from "../../syllabus/syllabus.module.css";
 import { TopicStatusSelect } from "../../syllabus/TopicStatusSelect.tsx";
+import { TopicNoteEditor } from "./TopicNoteEditor.tsx";
 import { TopicTimerButton } from "./TopicTimerButton.tsx";
 
 export const metadata: Metadata = { title: "Topic" };
@@ -60,12 +61,7 @@ export default async function TopicPage({ params }: PageProps<"/topics/[id]">) {
 
       <TopicTimerButton topicId={topic.id} topicTitle={topic.title} running={running} />
 
-      <section className={styles.card} aria-labelledby="notes-heading">
-        <h2 id="notes-heading" className={styles.cardHeading}>
-          Notes
-        </h2>
-        <p className={styles.muted}>Markdown notes with preview are coming in Task 8.</p>
-      </section>
+      <TopicNoteEditor key={topic.id} topicId={topic.id} initialNote={topic.note} />
 
       <section className={styles.sectionBlock} aria-labelledby="sessions-heading">
         <h2 id="sessions-heading" className={styles.cardHeading}>
