@@ -29,6 +29,9 @@ src/
     seed.ts          seedSingleUser (idempotent upsert, SU-1), loadSeedConfig, isValidTimeZone (IANA names only, not "IST")
     run-seed.ts      CLI entry for `pnpm db:seed`: user + syllabus import
     seed.test.ts
+    seed-demo.ts     deterministic generator for 1,000 demo problems & 2,000 sessions (DASH-7; never run on real data)
+    run-seed-demo.ts CLI entry for `pnpm db:seed:demo` (requires `--confirm-demo`, refuses production)
+    seed-demo.test.ts
     schema.int.test.ts  Testcontainers: each test tries to break one schema rule and expects Postgres to refuse
     migrate.ts       runMigrations(url): the only migration code path (CLI, tests, CI, prod)
     run-migrations.ts  CLI entry for `pnpm db:migrate`
@@ -50,6 +53,8 @@ src/
       import-syllabus.ts  importSyllabus(db, parsed, now): compares with stored rows; create/update/archive in one transaction
       import-syllabus.int.test.ts  re-import, archive/restore, rollback, real syllabus
       syllabus.routes.ts  syllabus.service.ts  syllabus.repository.ts  tests next to them (spec SYL-1..6, NOTE-1)
+    dashboard/       GET /me/dashboard (DASH-1..6); 4 SQL queries in dashboard.repository.ts are in learning mode
+      dashboard.routes.ts  dashboard.service.ts  dashboard.repository.ts  tests next to them
     users/
       single-user.ts   SINGLE_USER_ID + registerCurrentUser(app, id): sets request.userId on every request (SU-2)
       users.repository.ts  upsertUser, findUserById
