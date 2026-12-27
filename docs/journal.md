@@ -109,3 +109,18 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Forward Deployed Engineer postings are growing fast, and the syllabus lacked the customer side: discovery, scoping, demos, deploying in someone else's cloud. Added Module 9 with 18 topics; it builds on Modules 5 to 7 instead of repeating them.
 - MERN stays the main stack. Python comes last: many FDE postings ask for it, but not all.
 - Terraform moved from [Adv] to [Core].
+
+## 2026-12-26 — Phase 1, Task 6: study sessions and live timer
+
+- Ran `/grill-me` first to lock down v1 edge cases: ask in place when switching timers, discard under 1 minute, block over 600 minutes with an inline fix box (cut the `>4h` warning for v1), allow overlapping manual entries, single-select topic combobox, and 4 Monday–Sunday weeks per page.
+- Shared contract (`packages/shared/src/study-sessions.ts`) + pure `Intl` timezone helpers (`apps/api/src/lib/timezone-time.ts`) covering DST offsets, `Asia/Kolkata` `+05:30`, midnight as `00:00`, and Monday-start weeks. Zero new dependencies and no DB migration needed.
+- API (`apps/api/src/modules/study-sessions/`): locked `startWithLock`/`stopWithLock` transactions (`FOR UPDATE`), partial unique index mapped to `409 Conflict`, user isolation on every query. Tests: 4 timezone unit + 8 service unit + 3 Testcontainers real-Postgres integration tests passing.
+- Web: `ActiveTimer` loads the running timer in the left rail (clickable ember pill linking to `/sessions`), plus `/sessions` with `TimerPanel`, searchable `TopicPicker` combobox, collapsible `ManualSessionForm` (defaults to 12:00 local time), and inline `SessionRow` edit/delete.
+- Manual browser check still pending before merging (automated browser verifier requires Node >=20.19).
+
+## 2026-12-26 — Phase 1, Task 7: syllabus, module, and topic pages
+
+- Ran `/grill-me` first: collapsible modules (auto-expanded when filtering), compact inline status `<select>`, Core progress bar with `All: X/Y` text, dedicated `/modules/[id]` Done-when page, full Start timer button on `/topics/[id]`, reused `SessionRow`, quiet Notes placeholder for Task 8, plain GET filter form.
+- Shared contract (`packages/shared/src/syllabus.ts`), API module (`apps/api/src/modules/syllabus/syllabus.{routes,service,repository}.ts`), zero migrations and zero new dependencies.
+- Web: `/syllabus`, `/modules/[id]`, `/topics/[id]`, plus `PUT` support in `api-client.ts` and nav highlighting for `/modules/*` and `/topics/*` under Syllabus.
+- Tests: 3 service unit + 3 Testcontainers real-Postgres integration tests passing (archived hidden, status reset to `not_started`, Done-when keeps original `passedAt` on re-tick, `passedOn` midnight timezone check, `400` validation errors, user isolation). Manual browser check pending.

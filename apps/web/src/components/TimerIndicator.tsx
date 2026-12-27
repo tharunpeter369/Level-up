@@ -1,5 +1,6 @@
 "use client"; // ticks every second in the browser
 
+import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { formatElapsed } from "../lib/format-elapsed.ts";
 import styles from "./TimerIndicator.module.css";
@@ -26,7 +27,7 @@ function useNowInSeconds(): number | null {
   );
 }
 
-/** Always visible, so a forgotten timer gets noticed (spec STUDY-2). */
+/** Always visible, so a forgotten timer gets noticed (spec STUDY-2). Clicking opens /sessions. */
 export function TimerIndicator({ session }: { session: RunningSession | null }) {
   if (!session) return <p className={styles.idle}>No timer running</p>;
   return <RunningTimer session={session} />;
@@ -37,7 +38,7 @@ function RunningTimer({ session }: { session: RunningSession }) {
   const elapsed =
     now === null ? "--:--" : formatElapsed(now - Date.parse(session.startedAt) / 1000);
   return (
-    <div className={styles.running}>
+    <Link href="/sessions" className={styles.running}>
       <div className={styles.meta}>
         <span className={styles.dot} aria-hidden="true" />
         <span className={styles.state}>Running</span>
@@ -46,6 +47,6 @@ function RunningTimer({ session }: { session: RunningSession }) {
       <span role="timer" aria-label="Time studied" className={styles.time}>
         {elapsed}
       </span>
-    </div>
+    </Link>
   );
 }

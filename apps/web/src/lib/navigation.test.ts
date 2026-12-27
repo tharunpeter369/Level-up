@@ -5,6 +5,8 @@ describe("isCurrentSection", () => {
   it("matches a page and everything below it", () => {
     expect(isCurrentSection("/problems", "/problems")).toBe(true);
     expect(isCurrentSection("/problems", "/problems/new")).toBe(true);
+    expect(isCurrentSection("/syllabus", "/modules/abc")).toBe(true);
+    expect(isCurrentSection("/syllabus", "/topics/xyz")).toBe(true);
   });
 
   it("doesn't match other pages, or names that only start the same", () => {

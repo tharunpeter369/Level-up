@@ -21,6 +21,7 @@ src/
     error-handler.ts registerErrorHandling(app): every error → { error: { code, message, details? } }; unknown → logged + generic 500
     error-handler.test.ts  one test per error path (test-only routes added before inject)
     calendar-day.ts  the calendar day (YYYY-MM-DD) in the user's time zone; test next to it
+    timezone-time.ts UTC ↔ local date/time & Monday-start week helpers (pure Intl); test next to it
   db/
     client.ts        createDb(url, { onIdleClientError }) → { db, pool }: pg.Pool (max 10, connect timeout 5s,
                      statement_timeout 10s) + Drizzle. Always has a pool 'error' listener (see Gotchas)
@@ -43,9 +44,12 @@ src/
       normalize.ts            link/title → the form used to recognize the same problem
       problems.service.test.ts  the rules with a fake repository (no database)
       problems.int.test.ts    every endpoint against real Postgres
+    study-sessions/    live timer & manual study sessions (spec STUDY-1..6); locked start/stop, Mon-Sun week pagination
+      study-sessions.routes.ts  study-sessions.service.ts  study-sessions.repository.ts  tests next to them
     syllabus/
       import-syllabus.ts  importSyllabus(db, parsed, now): compares with stored rows; create/update/archive in one transaction
       import-syllabus.int.test.ts  re-import, archive/restore, rollback, real syllabus
+      syllabus.routes.ts  syllabus.service.ts  syllabus.repository.ts  tests next to them (spec SYL-1..6)
     users/
       single-user.ts   SINGLE_USER_ID + registerCurrentUser(app, id): sets request.userId on every request (SU-2)
       users.repository.ts  upsertUser, findUserById
