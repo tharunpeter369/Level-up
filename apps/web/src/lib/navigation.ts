@@ -2,6 +2,7 @@ export const NAV_ITEMS = [
   { href: "/", label: "Dashboard" },
   { href: "/syllabus", label: "Syllabus" },
   { href: "/problems", label: "Problems" },
+  { href: "/cards", label: "Cards" },
   { href: "/sessions", label: "Sessions" },
 ] as const;
 

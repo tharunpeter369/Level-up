@@ -138,3 +138,8 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Added `users` auth columns (`email`, `github_id`, `avatar_url`) and Phase 2 tables (`sessions`, `cards`, `card_states`, `review_logs`, `xp_events`, `daily_quests`, `streaks`) to `apps/api/src/db/schema.ts`, generated `apps/api/drizzle/0002_phase2_core_schema.sql`, and updated `docs/data-model.md`.
 - Added shared Zod contracts (`packages/shared/src/cards.ts`) and full `apps/api/src/modules/cards/` CRUD module (`GET/POST /cards`, `GET/PATCH/DELETE /cards/:id`) with initial `card_states` row created in one transaction, schedule-preserving edits, soft archive, cursor pagination, and user isolation.
 - Tests: unit tests (`cards.service.test.ts`) + `app.inject()` route validation tests (`cards.routes.test.ts`). Real-Postgres integration tests (`cards.int.test.ts`) and `pnpm db:migrate` pending locally until Docker is started.
+
+## 2026-12-27 — Phase 2, Task 5 (part 1): `/cards` web UI + PWA manifest
+
+- Added `apps/web/src/lib/card-text.ts` (type labels, deterministic due labels, form error mapping), `apps/web/src/app/manifest.ts` (standalone PWA manifest), and `Cards` nav item.
+- Built `/cards` (URL-filtered list + cursor pagination), `/cards/new`, and `/cards/[id]` (safe Markdown front/back preview, schedule-preserving edit form, `ConfirmButton` soft-archive). Reuses `TopicPicker` and `TopicNotePreview`.
