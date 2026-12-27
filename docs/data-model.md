@@ -16,9 +16,9 @@ Source of truth: `apps/api/src/db/schema.ts`, migration `apps/api/drizzle/0001_p
 
 ### Users
 
-| Table   | Key columns                                | Notes                                                                                                   |
-| ------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `users` | id, name, timezone, created_at, updated_at | One row in Phase 1 (fixed id `SINGLE_USER_ID`, created by `pnpm db:seed`). Phase 2 adds email/github_id |
+| Table   | Key columns                                                              | Notes                                                                                                                                        |
+| ------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users` | id, name, timezone, email, github_id, avatar_url, created_at, updated_at | One row in Phase 1 (fixed id `SINGLE_USER_ID`, created by `pnpm db:seed`). Phase 2 adds nullable unique `email`/`github_id` and `avatar_url` |
 
 ### Syllabus content (imported, shared by all users; archived, never deleted)
 
@@ -55,32 +55,41 @@ Content foreign keys use `ON DELETE RESTRICT`: a module, section or topic can't 
 
 **Deleting a user** cascades to everything they own (`ON DELETE CASCADE` on every `user_id`), ready for "delete my account" in Phase 9.
 
+## Phase 2 tables (schema generated; migration `0002_phase2_core_schema.sql`)
+
+Spec: `docs/specs/phase-2.md`.
+
+### Auth
+
+| Table      | Key columns                                  | Rules                                                                            |
+| ---------- | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| `sessions` | id, user_id, token_hash (unique), expires_at | Only the SHA-256 hash is stored (AUTH-3); indexes on `(user_id)`, `(expires_at)` |
+
+### Memory engine
+
+| Table         | Key columns                                                                                 | Rules                                                                                                                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cards`       | id, user_id, topic_id, problem_id, type, front, back, source, archived_at                   | `type`: concept/pattern/complexity/output/cloze/resolve. Composite FK `(problem_id, user_id) → problems(id, user_id)`; partial unique `(user_id, problem_id) where problem_id is not null`; checks front ≤ 2,000, back ≤ 5,000 |
+| `card_states` | **PK card_id**, user_id, due_at, stability, difficulty, reps, lapses, state, last_review_at | FSRS state. Index on `(user_id, due_at)`                                                                                                                                                                                       |
+| `review_logs` | id, card_id, user_id, rating, reviewed_at, elapsed_days, scheduled_days                     | Check `rating between 1 and 4`. Indexes on `(user_id, reviewed_at)` and `(card_id)`                                                                                                                                            |
+
+### Gamification
+
+| Table          | Key columns                                                           | Rules                                                                                       |
+| -------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `xp_events`    | id, user_id, type, amount, ref_type, ref_id, source_key, created_at   | Append-only ledger. Unique `(user_id, source_key)` (XP-2); index on `(user_id, created_at)` |
+| `daily_quests` | id, user_id, date, type, target, progress, completed_at, created_at   | Unique `(user_id, date, type)`                                                              |
+| `streaks`      | **PK user_id**, current, longest, freezes_available, last_active_date | Check `freezes_available between 0 and 2`                                                   |
+
 ## Later phases (planned, not built)
 
-| Table                 | Key columns                                                                    | Phase            |
-| --------------------- | ------------------------------------------------------------------------------ | ---------------- |
-| `sessions`            | id, user_id, expires_at                                                        | 2 (cookie login) |
-| `topic_prerequisites` | topic_id, prerequisite_id                                                      | 5 (skill tree)   |
-| `user_topic_progress` | + mastery_score, mastery_level                                                 | 5                |
-| `problem_attempts`    | + hints_used, solution_viewed, duration_sec, language, code, ai_review (jsonb) | 3–4              |
-
-## Memory engine
-
-| Table         | Key columns                                                                          | Notes                                  |
-| ------------- | ------------------------------------------------------------------------------------ | -------------------------------------- |
-| `cards`       | id, user_id, topic_id, type, front, back, source (manual/ai)                         |                                        |
-| `card_states` | card_id, user_id, due_at, stability, difficulty, reps, lapses, state, last_review_at | FSRS state. Index on (user_id, due_at) |
-| `review_logs` | id, card_id, user_id, rating, reviewed_at, elapsed_days, scheduled_days              | Needed to tune FSRS and for analytics  |
-
-## Gamification
-
-| Table                    | Key columns                                                    | Notes                                              |
-| ------------------------ | -------------------------------------------------------------- | -------------------------------------------------- |
-| `xp_events`              | id, user_id, type, amount, ref_type, ref_id, created_at        | Append-only ledger. Index on (user_id, created_at) |
-| `daily_quests`           | id, user_id, date, type, target, progress, completed_at        |                                                    |
-| `streaks`                | user_id, current, longest, freezes_available, last_active_date |                                                    |
-| `badges` / `user_badges` | badge definitions / earned_at                                  |                                                    |
-| `boss_battles`           | id, user_id, module_id, started_at, result (jsonb), passed     |                                                    |
+| Table                    | Key columns                                                                    | Phase |
+| ------------------------ | ------------------------------------------------------------------------------ | ----- |
+| `topic_prerequisites`    | topic_id, prerequisite_id                                                      | 5     |
+| `user_topic_progress`    | + mastery_score, mastery_level                                                 | 5     |
+| `problem_attempts`       | + hints_used, solution_viewed, duration_sec, language, code, ai_review (jsonb) | 3–4   |
+| `badges` / `user_badges` | badge definitions / earned_at                                                  | 5     |
+| `boss_battles`           | id, user_id, module_id, started_at, result (jsonb), passed                     | 5     |
 
 ## Notes and AI
 

@@ -2,6 +2,8 @@ import type { FastifyServerOptions } from "fastify";
 import { buildApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { createDb } from "./db/client.ts";
+import { createCardsRepository } from "./modules/cards/cards.repository.ts";
+import { createCardsService } from "./modules/cards/cards.service.ts";
 import { pingDatabase } from "./modules/health/health.repository.ts";
 import { createProblemsRepository } from "./modules/problems/problems.repository.ts";
 import { createProblemsService } from "./modules/problems/problems.service.ts";
@@ -28,6 +30,7 @@ const { db, pool } = createDb(config.DATABASE_URL, {
 const app = await buildApp({
   checkDatabase: () => pingDatabase(db),
   logger,
+  cardsService: createCardsService(createCardsRepository(db), () => new Date()),
   problemsService: createProblemsService(createProblemsRepository(db), () => new Date()),
   studySessionsService: createStudySessionsService(
     createStudySessionsRepository(db),
