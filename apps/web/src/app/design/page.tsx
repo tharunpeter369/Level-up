@@ -8,6 +8,8 @@ import { EmptyState } from "../../components/EmptyState.tsx";
 import { PageHeader } from "../../components/PageHeader.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import { TimerIndicator } from "../../components/TimerIndicator.tsx";
+import { TopicStudyCard } from "../../components/visual-lessons/TopicStudyCard.tsx";
+import { getStudyCard } from "../../content/visual-lessons.ts";
 import styles from "./design.module.css";
 
 export const metadata: Metadata = { title: "Design" };
@@ -79,6 +81,14 @@ export default function DesignPage() {
           <EmptyState title="No problems yet" action={<Button>Log your first problem</Button>}>
             Log the problems you solve to see which patterns you practice.
           </EmptyState>
+        </section>
+
+        <section className={styles.group}>
+          <h2 className={styles.heading}>Visual lesson study card</h2>
+          {(() => {
+            const sample = getStudyCard(2, "two-pointers");
+            return sample ? <TopicStudyCard card={sample} /> : null;
+          })()}
         </section>
       </div>
     </>

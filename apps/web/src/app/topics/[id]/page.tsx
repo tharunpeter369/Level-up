@@ -8,6 +8,8 @@ import Link from "next/link";
 import { Badge } from "../../../components/Badge.tsx";
 import { EmptyState } from "../../../components/EmptyState.tsx";
 import { PageHeader } from "../../../components/PageHeader.tsx";
+import { TopicStudyCard } from "../../../components/visual-lessons/TopicStudyCard.tsx";
+import { getStudyCard } from "../../../content/visual-lessons.ts";
 import { callApi } from "../../../lib/api-client.ts";
 import { dataOrErrorPage } from "../../../lib/page-data.ts";
 import { DIFFICULTIES, formatDay } from "../../../lib/problem-text.ts";
@@ -32,6 +34,7 @@ export default async function TopicPage({ params }: PageProps<"/topics/[id]">) {
   const topic = dataOrErrorPage(topicResult);
   const running = currentResult.ok ? currentResult.data.session : null;
   const { topics, today } = dataOrErrorPage(optionsResult);
+  const studyCard = getStudyCard(topic.module.number, topic.slug);
 
   return (
     <div className={styles.stack}>
@@ -60,6 +63,8 @@ export default async function TopicPage({ params }: PageProps<"/topics/[id]">) {
       </div>
 
       <TopicTimerButton topicId={topic.id} topicTitle={topic.title} running={running} />
+
+      {studyCard ? <TopicStudyCard card={studyCard} /> : null}
 
       <TopicNoteEditor key={topic.id} topicId={topic.id} initialNote={topic.note} />
 

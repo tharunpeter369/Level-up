@@ -125,6 +125,13 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Web: `/syllabus`, `/modules/[id]`, `/topics/[id]`, plus `PUT` support in `api-client.ts` and nav highlighting for `/modules/*` and `/topics/*` under Syllabus.
 - Tests: 3 service unit + 3 Testcontainers real-Postgres integration tests passing (archived hidden, status reset to `not_started`, Done-when keeps original `passedAt` on re-tick, `passedOn` midnight timezone check, `400` validation errors, user isolation). Manual browser check pending.
 
+## 2026-12-27 — Visual lessons pilot (Issue #24)
+
+- Wrote `docs/specs/visual-lessons.md` and Zod contracts in `packages/shared/src/visual-lessons.ts` (`ArrayVisualLesson`, `FlowVisualLesson`, `CompareVisualLesson`, `StudyCard`; `--ember` intentionally excluded).
+- Added scoped Warm Paper reading mode tokens (`[data-reading-mode="paper"]`), `65ch` measure, `1.65` line height, and `--motion-lesson` transition token to `apps/web/src/app/globals.css`. Zero new dependencies, zero DB migrations, zero API changes.
+- Built 3 reusable inline SVG step players (`ArrayStepPlayer`, `FlowStepPlayer`, `ComparePlayer`) sharing `PlayerShell` (Back / Next / Play / Reset, live caption, `ArrowLeft`/`ArrowRight` keyboard support, `prefers-reduced-motion`).
+- Authored all 5 pilot Core visual lessons (`two-pointers`, `sliding-window-fixed-and-variable`, Postgres index vs scan, `SELECT ... FOR UPDATE`, URL → Enter) plus Study Cards for all 17 Module 2.2 Core topics, wired into `/topics/[id]` and previewed on `/design`.
+
 ## 2026-12-27 — Phase 1, Task 8: Markdown notes for topics
 
 - Approved dependency `react-markdown@10.1.0` (Issue #21); wrote `docs/learn/react-markdown.md` and indexed it in `docs/learn/README.md`. Zero DB migrations (the `notes` table already enforces one note per `(user_id, topic_id)` and `char_length <= 50000`).

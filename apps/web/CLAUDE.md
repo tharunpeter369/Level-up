@@ -35,8 +35,11 @@ src/
     SystemStatus      async server component in the footer, inside Suspense
     PageHeader, EmptyState, Button, ButtonLink (link that looks like a button), TextField, Badge
     ConfirmButton     client; a delete button that asks first, in place
+    visual-lessons/   TopicStudyCard (Warm Paper toggle), PlayerShell, ArrayStepPlayer, FlowStepPlayer, ComparePlayer, VisualLessonPlayer
+  content/
+    visual-lessons.ts validated 5 pilot SVG visual lessons + Module 2.2 Core Study Cards
   app/
-    globals.css       design tokens (light/dark) + base styles
+    globals.css       design tokens (light/dark + scoped Warm Paper reading mode) + base styles
     layout.tsx        fonts (next/font), metadata title template, AppShell
     error.tsx, not-found.tsx   shown when a page throws / calls notFound()
     problems/         list + filters (page.tsx), new/, [id]/, [id]/edit/
@@ -46,7 +49,7 @@ src/
     sessions/         live timer, manual entry, Mon-Sun week groups (TopicPicker combobox)
     syllabus/         collapsible modules, URL filters, inline TopicStatusSelect
     modules/[id]/     Done-when checklist (DoneWhenChecklist)
-    topics/[id]/      status, Start timer button, TopicNoteEditor (+ safe TopicNotePreview), SessionRow list, linked problems
+    topics/[id]/      status, Start timer button, TopicStudyCard (when authored), TopicNoteEditor (+ safe TopicNotePreview), SessionRow list, linked problems
     page.tsx          dashboard placeholder until Task 9
     design/           /design: every component on one page; 404 in production
 ```
