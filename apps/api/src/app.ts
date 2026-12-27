@@ -4,6 +4,8 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
+import type { DashboardService } from "./modules/dashboard/dashboard.service.ts";
+import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.ts";
 import { registerErrorHandling } from "./lib/error-handler.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 import { problemsRoutes } from "./modules/problems/problems.routes.ts";
@@ -23,6 +25,7 @@ export interface AppDependencies {
   problemsService?: ProblemsService;
   studySessionsService?: StudySessionsService;
   syllabusService?: SyllabusService;
+  dashboardService?: DashboardService;
 }
 
 /**
@@ -36,6 +39,7 @@ export async function buildApp({
   problemsService,
   studySessionsService,
   syllabusService,
+  dashboardService,
 }: AppDependencies) {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
 
@@ -53,6 +57,7 @@ export async function buildApp({
     await app.register(studySessionsRoutes, { service: studySessionsService });
   }
   if (syllabusService) await app.register(syllabusRoutes, { service: syllabusService });
+  if (dashboardService) await app.register(dashboardRoutes, { service: dashboardService });
 
   return app;
 }

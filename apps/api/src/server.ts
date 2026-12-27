@@ -2,6 +2,8 @@ import type { FastifyServerOptions } from "fastify";
 import { buildApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { createDb } from "./db/client.ts";
+import { createDashboardRepository } from "./modules/dashboard/dashboard.repository.ts";
+import { createDashboardService } from "./modules/dashboard/dashboard.service.ts";
 import { pingDatabase } from "./modules/health/health.repository.ts";
 import { createProblemsRepository } from "./modules/problems/problems.repository.ts";
 import { createProblemsService } from "./modules/problems/problems.service.ts";
@@ -34,6 +36,7 @@ const app = await buildApp({
     () => new Date(),
   ),
   syllabusService: createSyllabusService(createSyllabusRepository(db), () => new Date()),
+  dashboardService: createDashboardService(createDashboardRepository(db), () => new Date()),
 });
 
 // Runs during app.close(): release database connections before the process exits.
