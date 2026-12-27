@@ -12,6 +12,7 @@ describe("isCurrentSection", () => {
   it("doesn't match other pages, or names that only start the same", () => {
     expect(isCurrentSection("/problems", "/sessions")).toBe(false);
     expect(isCurrentSection("/problems", "/problems-archive")).toBe(false);
+    expect(isCurrentSection("/cards", "/cards/new")).toBe(true);
   });
 
   it("matches the dashboard only on the home page", () => {

@@ -23,6 +23,7 @@ src/
     problem-text.ts   difficulty labels, short pattern names, dates, API errors by form field
     session-text.ts   minutes → "1h 05m" and Monday-Sunday week ranges
     syllabus-text.ts  topic status labels, tier options, rounded progress percent
+    card-text.ts      card type labels, due labels, and form error mapping
     note-text.ts      note last-saved formatter and dirty-state helper
     describe-status.ts  ApiStatus → footer sentence (names the fixing command in development only)
     navigation.ts     NAV_ITEMS, isCurrentSection
@@ -37,12 +38,14 @@ src/
     ConfirmButton     client; a delete button that asks first, in place
   app/
     globals.css       design tokens (light/dark) + base styles
+    manifest.ts       Web App Manifest for installable mobile PWA (spec PWA-1)
     layout.tsx        fonts (next/font), metadata title template, AppShell
     error.tsx, not-found.tsx   shown when a page throws / calls notFound()
     problems/         list + filters (page.tsx), new/, [id]/, [id]/edit/
       actions.ts      server actions: every change to problems and attempts goes through here
       ProblemForm     client; used by both "log" and "edit"
       PatternPicker   client; searchable combobox with 1-3 chips, Arrow keys + Enter + Backspace
+    cards/            flashcards list + URL filters, new/, [id]/ edit & soft archive (reuses TopicPicker + TopicNotePreview)
     sessions/         live timer, manual entry, Mon-Sun week groups (TopicPicker combobox)
     syllabus/         collapsible modules, URL filters, inline TopicStatusSelect
     modules/[id]/     Done-when checklist (DoneWhenChecklist)
