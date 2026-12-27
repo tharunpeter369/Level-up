@@ -1,9 +1,11 @@
 // Syllabus, module, and topic pages end to end against real Postgres (spec SYL-1 to SYL-6).
-import type {
-  DoneWhenCheckResponse,
-  ModuleDetail,
-  SyllabusResponse,
-  TopicDetail,
+import {
+  MAX_NOTE_LENGTH,
+  type DoneWhenCheckResponse,
+  type ModuleDetail,
+  type SaveTopicNoteResponse,
+  type SyllabusResponse,
+  type TopicDetail,
 } from "@skillforge/shared";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +16,7 @@ import {
   doneWhenChecks,
   doneWhenItems,
   modules,
+  notes,
   problemAttempts,
   problems,
   problemTopics,
@@ -155,6 +158,7 @@ describe("syllabus endpoints (real Postgres via Testcontainers)", () => {
   beforeEach(async () => {
     await db.delete(userTopicProgress);
     await db.delete(doneWhenChecks);
+    await db.delete(notes);
   });
 
   it("hides archived topics, updates status cleanly, and keeps users isolated", async () => {
@@ -237,7 +241,69 @@ describe("syllabus endpoints (real Postgres via Testcontainers)", () => {
     expect(unticked.passedOn).toBeNull();
   });
 
-  it("returns 400 validation errors for bad ids, statuses, and filters", async () => {
+  it("saves, updates, clears, and isolates topic notes (NOTE-1)", async () => {
+    if (!app || !otherApp) throw new Error("Apps not initialized");
+
+    const empty = (
+      await app.inject({ method: "GET", url: `/topics/${ids.coreTopicId}` })
+    ).json<TopicDetail>();
+    expect(empty.note).toBeNull();
+
+    const saveRes = await app.inject({
+      method: "PUT",
+      url: `/topics/${ids.coreTopicId}/note`,
+      payload: { bodyMd: "# Two pointers\n\n- Move inward" },
+    });
+    expect(saveRes.statusCode).toBe(200);
+    const saved = saveRes.json<SaveTopicNoteResponse>();
+    expect(saved.note?.bodyMd).toBe("# Two pointers\n\n- Move inward");
+    expect(saved.note?.updatedAt).toBe(NOW.toISOString());
+
+    const loaded = (
+      await app.inject({ method: "GET", url: `/topics/${ids.coreTopicId}` })
+    ).json<TopicDetail>();
+    expect(loaded.note).toEqual(saved.note);
+
+    // Other user cannot see the author's note.
+    const otherLoaded = (
+      await otherApp.inject({ method: "GET", url: `/topics/${ids.coreTopicId}` })
+    ).json<TopicDetail>();
+    expect(otherLoaded.note).toBeNull();
+
+    // Saving again updates the single row instead of duplicating it.
+    const updated = (
+      await app.inject({
+        method: "PUT",
+        url: `/topics/${ids.coreTopicId}/note`,
+        payload: { bodyMd: "Updated note with `O(n)`" },
+      })
+    ).json<SaveTopicNoteResponse>();
+    expect(updated.note?.bodyMd).toBe("Updated note with `O(n)`");
+    expect(await db.select().from(notes)).toHaveLength(1);
+
+    // Saving blank content removes the note.
+    const cleared = (
+      await app.inject({
+        method: "PUT",
+        url: `/topics/${ids.coreTopicId}/note`,
+        payload: { bodyMd: "   " },
+      })
+    ).json<SaveTopicNoteResponse>();
+    expect(cleared.note).toBeNull();
+
+    // Archived or missing topics return 404.
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/topics/${ids.archivedTopicId}/note`,
+          payload: { bodyMd: "Should fail" },
+        })
+      ).statusCode,
+    ).toBe(404);
+  });
+
+  it("returns 400 validation errors for bad ids, statuses, filters, and oversized notes", async () => {
     if (!app) throw new Error("App not initialized");
 
     expect((await app.inject({ method: "GET", url: "/topics/not-a-uuid" })).statusCode).toBe(400);
@@ -250,6 +316,24 @@ describe("syllabus endpoints (real Postgres via Testcontainers)", () => {
           method: "PATCH",
           url: `/topics/${ids.coreTopicId}/progress`,
           payload: { status: "bogus" },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/topics/${ids.coreTopicId}/note`,
+          payload: { bodyMd: "a".repeat(MAX_NOTE_LENGTH + 1) },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: "/topics/not-a-uuid/note",
+          payload: { bodyMd: "hi" },
         })
       ).statusCode,
     ).toBe(400);

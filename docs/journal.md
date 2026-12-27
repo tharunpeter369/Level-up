@@ -124,3 +124,11 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Shared contract (`packages/shared/src/syllabus.ts`), API module (`apps/api/src/modules/syllabus/syllabus.{routes,service,repository}.ts`), zero migrations and zero new dependencies.
 - Web: `/syllabus`, `/modules/[id]`, `/topics/[id]`, plus `PUT` support in `api-client.ts` and nav highlighting for `/modules/*` and `/topics/*` under Syllabus.
 - Tests: 3 service unit + 3 Testcontainers real-Postgres integration tests passing (archived hidden, status reset to `not_started`, Done-when keeps original `passedAt` on re-tick, `passedOn` midnight timezone check, `400` validation errors, user isolation). Manual browser check pending.
+
+## 2026-12-27 — Phase 1, Task 8: Markdown notes for topics
+
+- Approved dependency `react-markdown@10.1.0` (Issue #21); wrote `docs/learn/react-markdown.md` and indexed it in `docs/learn/README.md`. Zero DB migrations (the `notes` table already enforces one note per `(user_id, topic_id)` and `char_length <= 50000`).
+- Shared contract (`packages/shared/src/syllabus.ts`) + API (`PUT /topics/:id/note`, `note` returned on `GET /topics/:id`). Saving blank/whitespace deletes the note row so `notes` stays clean for later search/RAG.
+- Web: `TopicNoteEditor` + safe `TopicNotePreview` (no `rehype-raw`, `target="_blank" rel="noopener noreferrer"` links), Edit/Preview tabs with arrow-key switching, `Ctrl/Cmd+S`, `beforeunload` + capture-phase `<Link>` unsaved-changes guard, and last-saved timestamp. Kept `Save note` secondary so `Start timer` stays the page's single primary button.
+- Review fixes: functional state update on blank-save clearing so typing mid-request isn't wiped, skipped non-`http(s)` links in the leave guard, removed raw `rgb(...)` tab shadow and `0.1rem` padding in `TopicNoteEditor.module.css`, and added a `notes` row-count assertion in `syllabus.int.test.ts`.
+- Checks: typecheck, lint (`--max-warnings 0`), format, unit tests (API 56, web 43), and `next build` passing. Real-Postgres integration tests (`pnpm test:int`) and manual browser check pending (Docker was not running locally).
