@@ -3,6 +3,7 @@ import { NotFoundError } from "../../lib/errors.ts";
 import {
   createSyllabusService,
   type RawSyllabusTopic,
+  type RawTopicNote,
   type SyllabusRepository,
 } from "./syllabus.service.ts";
 
@@ -42,7 +43,8 @@ const TOPICS: RawSyllabusTopic[] = [
   },
 ];
 
-function makeFakeRepo(): SyllabusRepository {
+function makeFakeRepo(initialNote?: RawTopicNote): SyllabusRepository {
+  let savedNote: RawTopicNote | undefined = initialNote;
   return {
     async findTimezone() {
       return "Asia/Kolkata";
@@ -103,6 +105,17 @@ function makeFakeRepo(): SyllabusRepository {
     async setTopicStatus() {
       return undefined;
     },
+    async findTopicNote(_u, id) {
+      return id === "t3" ? savedNote : undefined;
+    },
+    async upsertTopicNote(_u, _t, bodyMd, now) {
+      if (bodyMd.trim().length === 0) {
+        savedNote = undefined;
+        return null;
+      }
+      savedNote = { bodyMd, updatedAt: now };
+      return savedNote;
+    },
     async listTopicSessions() {
       return [
         {
@@ -144,13 +157,40 @@ describe("syllabus service", () => {
     expect(mod?.sections[0]?.topics.map((t) => t.id)).toEqual(["t2"]);
   });
 
-  it("loads topic detail with total study minutes, local time, and linked problems", async () => {
-    const service = createSyllabusService(makeFakeRepo(), () => NOW);
+  it("loads topic detail with total study minutes, local time, note, and linked problems", async () => {
+    const note = { bodyMd: "# Notes\n\n- Key idea", updatedAt: NOW };
+    const service = createSyllabusService(makeFakeRepo(note), () => NOW);
     const detail = await service.getTopic(USER_ID, "t3");
 
     expect(detail.totalStudyMinutes).toBe(45);
     expect(detail.sessions[0]?.localStartTime).toBe("12:00");
     expect(detail.problems).toHaveLength(1);
+    expect(detail.note).toEqual({
+      bodyMd: "# Notes\n\n- Key idea",
+      updatedAt: NOW.toISOString(),
+    });
+  });
+
+  it("saves, updates, and clears a topic note", async () => {
+    let clock = NOW;
+    const service = createSyllabusService(makeFakeRepo(), () => clock);
+
+    const created = await service.saveTopicNote(USER_ID, "t3", { bodyMd: "## Hello" });
+    expect(created).toEqual({
+      topicId: "t3",
+      note: { bodyMd: "## Hello", updatedAt: NOW.toISOString() },
+    });
+
+    clock = new Date("2026-12-26T12:00:00.000Z");
+    const updated = await service.saveTopicNote(USER_ID, "t3", { bodyMd: "## Updated" });
+    expect(updated).toEqual({
+      topicId: "t3",
+      note: { bodyMd: "## Updated", updatedAt: clock.toISOString() },
+    });
+
+    const cleared = await service.saveTopicNote(USER_ID, "t3", { bodyMd: "   \n  " });
+    expect(cleared).toEqual({ topicId: "t3", note: null });
+    expect((await service.getTopic(USER_ID, "t3")).note).toBeNull();
   });
 
   it("throws NotFoundError for unknown modules, topics, and checklist items", async () => {
@@ -159,6 +199,9 @@ describe("syllabus service", () => {
     await expect(service.getModule(USER_ID, "missing")).rejects.toThrow(NotFoundError);
     await expect(service.getTopic(USER_ID, "missing")).rejects.toThrow(NotFoundError);
     await expect(service.updateTopicStatus(USER_ID, "missing", "done")).rejects.toThrow(
+      NotFoundError,
+    );
+    await expect(service.saveTopicNote(USER_ID, "missing", { bodyMd: "hi" })).rejects.toThrow(
       NotFoundError,
     );
     await expect(service.setDoneWhenCheck(USER_ID, "missing", { passed: true })).rejects.toThrow(

@@ -19,10 +19,19 @@ export const SyllabusQuerySchema = z.object({
 });
 export type SyllabusQuery = z.infer<typeof SyllabusQuerySchema>;
 
+export const MAX_NOTE_LENGTH = 50_000;
+
 export const UpdateTopicProgressSchema = z.object({
   status: TopicStatusSchema,
 });
 export type UpdateTopicProgress = z.infer<typeof UpdateTopicProgressSchema>;
+
+export const SaveTopicNoteSchema = z.object({
+  bodyMd: z.string().max(MAX_NOTE_LENGTH, {
+    error: `Note must be at most ${String(MAX_NOTE_LENGTH)} characters`,
+  }),
+});
+export type SaveTopicNote = z.infer<typeof SaveTopicNoteSchema>;
 
 export const SetDoneWhenCheckSchema = z.object({
   passed: z.boolean(),
@@ -108,6 +117,18 @@ export const TopicProgressResponseSchema = z.object({
 });
 export type TopicProgressResponse = z.infer<typeof TopicProgressResponseSchema>;
 
+export const TopicNoteSchema = z.object({
+  bodyMd: z.string().max(MAX_NOTE_LENGTH),
+  updatedAt: z.iso.datetime(),
+});
+export type TopicNote = z.infer<typeof TopicNoteSchema>;
+
+export const SaveTopicNoteResponseSchema = z.object({
+  topicId: z.uuid(),
+  note: TopicNoteSchema.nullable(),
+});
+export type SaveTopicNoteResponse = z.infer<typeof SaveTopicNoteResponseSchema>;
+
 export const LinkedProblemSchema = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -134,6 +155,7 @@ export const TopicDetailSchema = z.object({
     number: z.string(),
     title: z.string(),
   }),
+  note: TopicNoteSchema.nullable(),
   totalStudyMinutes: z.number().int().nonnegative(),
   sessions: z.array(StudySessionItemSchema),
   problems: z.array(LinkedProblemSchema),

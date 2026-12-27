@@ -5,6 +5,8 @@ import type {
   LinkedProblem,
   ModuleDetail,
   ProgressCount,
+  SaveTopicNote,
+  SaveTopicNoteResponse,
   SetDoneWhenCheck,
   StudySessionItem,
   SyllabusModule,
@@ -65,6 +67,11 @@ export interface RawTopicSession {
   note: string | null;
 }
 
+export interface RawTopicNote {
+  bodyMd: string;
+  updatedAt: Date;
+}
+
 export interface SyllabusRepository {
   findTimezone(userId: string): Promise<string | undefined>;
   listTree(userId: string): Promise<{
@@ -99,6 +106,13 @@ export interface SyllabusRepository {
     | undefined
   >;
   setTopicStatus(userId: string, topicId: string, status: TopicStatus): Promise<void>;
+  findTopicNote(userId: string, topicId: string): Promise<RawTopicNote | undefined>;
+  upsertTopicNote(
+    userId: string,
+    topicId: string,
+    bodyMd: string,
+    now: Date,
+  ): Promise<RawTopicNote | null>;
   listTopicSessions(userId: string, topicId: string): Promise<RawTopicSession[]>;
   listTopicProblems(userId: string, topicId: string): Promise<LinkedProblem[]>;
 }
@@ -239,7 +253,8 @@ export function createSyllabusService(repository: SyllabusRepository, now: () =>
       if (!topic) throw new NotFoundError("Topic not found");
       if (timezone === undefined) throw new NotFoundError("User not found. Run pnpm db:seed.");
 
-      const [rawSessions, problems] = await Promise.all([
+      const [rawNote, rawSessions, problems] = await Promise.all([
+        repository.findTopicNote(userId, topicId),
         repository.listTopicSessions(userId, topicId),
         repository.listTopicProblems(userId, topicId),
       ]);
@@ -265,6 +280,9 @@ export function createSyllabusService(repository: SyllabusRepository, now: () =>
 
       return {
         ...topic,
+        note: rawNote
+          ? { bodyMd: rawNote.bodyMd, updatedAt: rawNote.updatedAt.toISOString() }
+          : null,
         totalStudyMinutes,
         sessions,
         problems,
@@ -280,6 +298,20 @@ export function createSyllabusService(repository: SyllabusRepository, now: () =>
       if (!topic) throw new NotFoundError("Topic not found");
       await repository.setTopicStatus(userId, topicId, status);
       return { topicId, status };
+    },
+
+    async saveTopicNote(
+      userId: string,
+      topicId: string,
+      input: SaveTopicNote,
+    ): Promise<SaveTopicNoteResponse> {
+      const topic = await repository.findActiveTopic(userId, topicId);
+      if (!topic) throw new NotFoundError("Topic not found");
+      const saved = await repository.upsertTopicNote(userId, topicId, input.bodyMd, now());
+      return {
+        topicId,
+        note: saved ? { bodyMd: saved.bodyMd, updatedAt: saved.updatedAt.toISOString() } : null,
+      };
     },
   };
 }

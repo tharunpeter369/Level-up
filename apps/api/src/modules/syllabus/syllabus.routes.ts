@@ -3,6 +3,8 @@ import {
   IdParamsSchema,
   ItemIdParamsSchema,
   ModuleDetailSchema,
+  SaveTopicNoteResponseSchema,
+  SaveTopicNoteSchema,
   SetDoneWhenCheckSchema,
   SyllabusQuerySchema,
   SyllabusResponseSchema,
@@ -57,5 +59,17 @@ export const syllabusRoutes: FastifyPluginAsyncZod<{ service: SyllabusService }>
       },
     },
     (request) => service.updateTopicStatus(request.userId, request.params.id, request.body.status),
+  );
+
+  app.put(
+    "/topics/:id/note",
+    {
+      schema: {
+        params: IdParamsSchema,
+        body: SaveTopicNoteSchema,
+        response: { 200: SaveTopicNoteResponseSchema },
+      },
+    },
+    (request) => service.saveTopicNote(request.userId, request.params.id, request.body),
   );
 };

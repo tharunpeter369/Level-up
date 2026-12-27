@@ -5,6 +5,7 @@ import {
   doneWhenChecks,
   doneWhenItems,
   modules,
+  notes,
   problemAttempts,
   problems,
   problemTopics,
@@ -226,6 +227,30 @@ export function createSyllabusRepository(db: Db): SyllabusRepository {
           target: [userTopicProgress.userId, userTopicProgress.topicId],
           set: { status },
         });
+    },
+
+    async findTopicNote(userId, topicId) {
+      const [row] = await db
+        .select({ bodyMd: notes.bodyMd, updatedAt: notes.updatedAt })
+        .from(notes)
+        .where(and(eq(notes.userId, userId), eq(notes.topicId, topicId)));
+      return row;
+    },
+
+    async upsertTopicNote(userId, topicId, bodyMd, now) {
+      if (bodyMd.trim().length === 0) {
+        await db.delete(notes).where(and(eq(notes.userId, userId), eq(notes.topicId, topicId)));
+        return null;
+      }
+      const [row] = await db
+        .insert(notes)
+        .values({ userId, topicId, bodyMd, createdAt: now, updatedAt: now })
+        .onConflictDoUpdate({
+          target: [notes.userId, notes.topicId],
+          set: { bodyMd, updatedAt: now },
+        })
+        .returning({ bodyMd: notes.bodyMd, updatedAt: notes.updatedAt });
+      return row ?? { bodyMd, updatedAt: now };
     },
 
     async listTopicSessions(userId, topicId) {
