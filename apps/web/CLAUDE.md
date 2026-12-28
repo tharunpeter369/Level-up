@@ -23,6 +23,7 @@ src/
     problem-text.ts   difficulty labels, short pattern names, dates, API errors by form field
     session-text.ts   minutes → "1h 05m" and Monday-Sunday week ranges
     syllabus-text.ts  topic status labels, tier options, rounded progress percent
+    dashboard-text.ts solo %, chart bar scaling, and compact Monday-week labels
     note-text.ts      note last-saved formatter and dirty-state helper
     describe-status.ts  ApiStatus → footer sentence (names the fixing command in development only)
     navigation.ts     NAV_ITEMS, isCurrentSection
@@ -50,7 +51,7 @@ src/
     syllabus/         collapsible modules, URL filters, inline TopicStatusSelect
     modules/[id]/     Done-when checklist (DoneWhenChecklist)
     topics/[id]/      status, Start timer button, TopicStudyCard (when authored), TopicNoteEditor (+ safe TopicNotePreview), SessionRow list, linked problems
-    page.tsx          dashboard placeholder until Task 9
+    page.tsx          home dashboard (DASH-1..6), styled by dashboard.module.css
     design/           /design: every component on one page; 404 in production
 ```
 

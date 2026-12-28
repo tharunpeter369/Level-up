@@ -139,3 +139,9 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Web: `TopicNoteEditor` + safe `TopicNotePreview` (no `rehype-raw`, `target="_blank" rel="noopener noreferrer"` links), Edit/Preview tabs with arrow-key switching, `Ctrl/Cmd+S`, `beforeunload` + capture-phase `<Link>` unsaved-changes guard, and last-saved timestamp. Kept `Save note` secondary so `Start timer` stays the page's single primary button.
 - Review fixes: functional state update on blank-save clearing so typing mid-request isn't wiped, skipped non-`http(s)` links in the leave guard, removed raw `rgb(...)` tab shadow and `0.1rem` padding in `TopicNoteEditor.module.css`, and added a `notes` row-count assertion in `syllabus.int.test.ts`.
 - Checks: typecheck, lint (`--max-warnings 0`), format, unit tests (API 56, web 43), and `next build` passing. Real-Postgres integration tests (`pnpm test:int`) and manual browser check pending (Docker was not running locally).
+
+## 2026-12-27 — Phase 1, Task 9 (part 1): dashboard scaffolding + demo seed
+
+- Preserved learning mode for Issue #22: left the 4 analytics SQL queries in `apps/api/src/modules/dashboard/dashboard.repository.ts` returning `[]` with hints and `.todo` Testcontainers tests ready for the author to implement and verify.
+- Built shared Zod contract (`packages/shared/src/dashboard.ts`), pure dashboard service + route (`GET /me/dashboard`), safety-guarded demo seed script (`pnpm db:seed:demo --confirm-demo`, generating 1,000 problems and 2,000 sessions per `DASH-7`), and full `/` dashboard UI (`DASH-1`..`DASH-6`) with empty states, module bars, 5-week study bar chart, pattern breakdown (including untouched `0` badge), and combined recent activity.
+- Updated `docs/learn/claude-code-hooks.md` to match the updated feature-branch commit/push hook policy, and kept all three package `CLAUDE.md` maps current.

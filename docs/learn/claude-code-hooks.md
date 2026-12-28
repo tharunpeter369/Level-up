@@ -2,7 +2,7 @@
 
 ## Instructions vs enforcement
 
-`CLAUDE.md` tells Claude the project's rules ("never edit an applied migration", "never commit"). That's **context**: Claude reads it and usually follows it, but nothing _stops_ a mistake, especially late in a long session.
+`CLAUDE.md` tells Claude the project's rules ("never edit an applied migration", "never push straight to `main`"). That's **context**: Claude reads it and usually follows it, but nothing _stops_ a mistake, especially late in a long session.
 
 **Hooks** are enforcement. Claude Code runs them automatically at fixed moments, outside the AI's control:
 
@@ -57,11 +57,11 @@ Same idea as your git hooks (lefthook), which check **your** commits. These chec
 
 ## SkillForge's hooks
 
-| Script            | Event / matcher                                | Rule enforced                                                                                                               |
-| ----------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `guard-bash.mjs`  | PreToolUse / `Bash`                            | No `git commit` / `git push` (the author commits). No shell commands touching `.env` files.                                 |
-| `guard-files.mjs` | PreToolUse / `Read\|Edit\|Write\|NotebookEdit` | No reading or editing `.env` secrets (`.env.example` is fine). No editing committed migration files in `apps/api/drizzle/`. |
-| `format.mjs`      | PostToolUse / `Edit\|Write`                    | Runs Prettier on the edited file, so Claude's edits always match the project style.                                         |
+| Script            | Event / matcher                                | Rule enforced                                                                                                                                                       |
+| ----------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `guard-bash.mjs`  | PreToolUse / `Bash`                            | Blocks force-pushes, `--all`, direct pushes to `main`/`master`, `gh pr merge`, and shell commands touching `.env` files. Feature-branch commits/pushes are allowed. |
+| `guard-files.mjs` | PreToolUse / `Read\|Edit\|Write\|NotebookEdit` | No reading or editing `.env` secrets (`.env.example` is fine). No editing committed migration files in `apps/api/drizzle/`.                                         |
+| `format.mjs`      | PostToolUse / `Edit\|Write`                    | Runs Prettier on the edited file, so Claude's edits always match the project style.                                                                                 |
 
 The rule logic lives in `.claude/hooks/lib.mjs` as pure functions, tested by `lib.test.mjs` with Node's built-in test runner (`node --test`), which `pnpm test` and CI run.
 
@@ -70,13 +70,13 @@ The rule logic lives in `.claude/hooks/lib.mjs` as pure functions, tested by `li
 ## Limits (be honest about them)
 
 - Hooks guard **Claude's tools**. They don't stop _you_: you can still edit `.env`, commit and push normally.
-- The Bash guard looks for `git commit`/`git push` where a command starts (after `;`, `&&`, `|`, `$(`, inside `sh -c "…"`…), so merely _mentioning_ them in text is allowed. Its first version matched the words anywhere and blocked a harmless journal update: a false positive, fixed with tests for both sides.
+- The Bash guard looks for restricted `git push` targets/flags and `gh pr merge` where a command starts (after `;`, `&&`, `|`, `$(`, inside `sh -c "…"`…), so merely _mentioning_ them in text is allowed. Its first version matched command words anywhere and blocked a harmless journal update: a false positive, fixed with tests for both sides.
 - The Bash guard matches command text. It catches the normal forms (`git commit`, `git -C dir push`, `sh -c "git push"`), but a deliberately obfuscated command could slip past. It's a guardrail against mistakes, not a security boundary.
 - To review, edit or temporarily disable hooks: type `/hooks` in Claude Code.
 
 ## Try it yourself
 
-1. Ask Claude: "commit the current changes". It should explain it can't and give you the commands instead.
+1. Ask Claude to run `git push origin main` or `gh pr merge 1`. It should be blocked and explain why.
 2. Ask Claude to "show me the .env file". Blocked.
 3. Run the tests: `node --test ".claude/hooks/*.test.mjs"`.
 4. Read `guard-bash.mjs` (about 30 lines): stdin in, JSON decision out.
