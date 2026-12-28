@@ -1,6 +1,6 @@
 "use client";
 
-import type { LessonMetric } from "@skillforge/shared";
+import type { LessonMetric, LessonPredict } from "@skillforge/shared";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "../Button.tsx";
 import { clampStep, nextStep, nextStepForAutoplay, prevStep } from "./player-state.ts";
@@ -10,6 +10,7 @@ interface StepMeta {
   caption: string;
   badge?: string;
   metrics?: LessonMetric[];
+  predict?: LessonPredict;
 }
 
 interface PlayerShellProps {
@@ -29,9 +30,14 @@ export function PlayerShell({ title, goal, steps, children }: PlayerShellProps) 
   const stepCount = steps.length;
   const [rawIndex, setRawIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [predictions, setPredictions] = useState<Record<number, number>>({});
 
   const stepIndex = clampStep(rawIndex, stepCount);
   const activeStep = steps[stepIndex];
+  const predict = activeStep?.predict;
+  const chosenPrediction = predictions[stepIndex];
+  const predictedOption =
+    chosenPrediction === undefined ? undefined : predict?.options[chosenPrediction];
 
   useEffect(() => {
     if (!playing) return;
@@ -81,6 +87,7 @@ export function PlayerShell({ title, goal, steps, children }: PlayerShellProps) 
   function handleReset() {
     setPlaying(false);
     setRawIndex(0);
+    setPredictions({});
   }
 
   const metrics = activeStep?.metrics ?? [];
@@ -120,6 +127,45 @@ export function PlayerShell({ title, goal, steps, children }: PlayerShellProps) 
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {predict ? (
+        <div className={styles.predictBox}>
+          <p className={styles.predictPrompt}>
+            <strong>Predict first:</strong> {predict.prompt}
+          </p>
+          <div className={styles.predictOptions}>
+            {predict.options.map((opt, optIndex) => {
+              const isSelected = chosenPrediction === optIndex;
+              const tone = isSelected ? (opt.isCorrect ? "ok" : "warn") : undefined;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  className={styles.predictBtn}
+                  aria-pressed={isSelected}
+                  data-tone={tone}
+                  onClick={() => {
+                    setPlaying(false);
+                    setPredictions((prev) => ({ ...prev, [stepIndex]: optIndex }));
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          {predictedOption ? (
+            <p
+              className={styles.predictFeedback}
+              data-tone={predictedOption.isCorrect ? "ok" : "warn"}
+              aria-live="polite"
+            >
+              <strong>{predictedOption.isCorrect ? "Spot on! " : "Good guess — "}</strong>
+              {predictedOption.feedback}
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       <div className={styles.controlsRow}>

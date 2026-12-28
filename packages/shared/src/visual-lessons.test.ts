@@ -3,6 +3,10 @@ import {
   ArrayVisualLessonSchema,
   CompareVisualLessonSchema,
   FlowVisualLessonSchema,
+  LessonFadedCodeSchema,
+  LessonGuideSchema,
+  LessonPatternDrillItemSchema,
+  LessonPredictSchema,
   StudyCardSchema,
 } from "./visual-lessons.ts";
 
@@ -140,5 +144,108 @@ describe("CompareVisualLessonSchema and StudyCardSchema", () => {
       },
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("LessonGuideSchema", () => {
+  it("accepts a complete guide with glossary, interactive quiz, and Malayalam translation", () => {
+    const result = LessonGuideSchema.safeParse({
+      whatIsIt: "A pointer is just a number variable that remembers a slot.",
+      whyItMatters: "Saves checking every pair.",
+      howItWorks: ["Sort first.", "Move L or R."],
+      wordsToKnow: [{ term: "O(n)", plain: "Work grows evenly with list size." }],
+      thinkFirst: [
+        {
+          question: "Is the array sorted?",
+          ifYes: "Use inward L/R two pointers.",
+          ifNo: "Sort first or use a hash map if you need original indices.",
+        },
+      ],
+      edgeCases: ["Empty array or length < 2 returns null."],
+      interview: {
+        howItIsAsked: ["Find pair sum in a sorted array"],
+        qa: [
+          {
+            question: "Why not use a hash map?",
+            sampleAnswer:
+              "Because the array is already sorted, two pointers saves O(n) extra memory.",
+          },
+        ],
+      },
+      quiz: {
+        question: "Which finger moves when the sum is too big?",
+        options: [
+          { label: "Move R left", isCorrect: true, feedback: "Correct!" },
+          { label: "Move L right", isCorrect: false, feedback: "That makes the sum bigger." },
+        ],
+      },
+      translations: {
+        ml: {
+          oneLiner: "രണ്ട് പോയിന്റുകൾ ഉപയോഗിച്ച് വേഗത്തിൽ ജോഡി കണ്ടെത്താം.",
+          whatIsIt: "ഇത് ഒരു ലളിതമായ ഇൻഡെക്സ് നമ്പർ മാത്രമാണ്.",
+          whyItMatters: "എല്ലാ ജോഡികളും പരിശോധിക്കേണ്ട ആവശ്യമില്ല.",
+          analogy: "വില ലിസ്റ്റിൽ രണ്ട് വിരലുകൾ വെക്കുന്നത് പോലെ.",
+          howItWorks: ["ലിസ്റ്റ് ക്രമീകരിക്കുക.", "L അല്ലെങ്കിൽ R നീക്കുക."],
+        },
+      },
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects empty howItWorks and a quiz with no correct option", () => {
+    const emptySteps = LessonGuideSchema.safeParse({
+      whatIsIt: "Something",
+      whyItMatters: "Matters",
+      howItWorks: [],
+    });
+    expect(emptySteps.success).toBe(false);
+
+    const noCorrectOption = LessonGuideSchema.safeParse({
+      whatIsIt: "Something",
+      whyItMatters: "Matters",
+      howItWorks: ["Step 1"],
+      quiz: {
+        question: "Pick one",
+        options: [
+          { label: "A", isCorrect: false, feedback: "Nope" },
+          { label: "B", isCorrect: false, feedback: "Still nope" },
+        ],
+      },
+    });
+    expect(noCorrectOption.success).toBe(false);
+  });
+
+  it("validates fadedCode, patternDrill, and predict schemas", () => {
+    expect(
+      LessonFadedCodeSchema.safeParse({
+        title: "findPair",
+        prompt: "Pick the missing line",
+        codeBefore: "if (sum > target) ",
+        codeAfter: ";",
+        options: [
+          { label: "R--", isCorrect: false, feedback: "No" },
+          { label: "L++", isCorrect: false, feedback: "No" },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      LessonPatternDrillItemSchema.safeParse({
+        scenario: "Sorted pair sum",
+        choices: ["Two Pointers", "Hash Map"],
+        answer: "Sliding Window",
+        why: "Not in choices!",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      LessonPredictSchema.safeParse({
+        prompt: "What moves next?",
+        options: [
+          { label: "L++", isCorrect: false, feedback: "Nope" },
+          { label: "R--", isCorrect: false, feedback: "Nope" },
+        ],
+      }).success,
+    ).toBe(false);
   });
 });

@@ -16,7 +16,7 @@
 
 ## Acceptance Criteria
 
-- **VL-1** `packages/shared/src/visual-lessons.ts` exports Zod schemas and inferred types for `ArrayVisualLesson`, `FlowVisualLesson`, `CompareVisualLesson`, `VisualLesson`, and `StudyCard`. Refinements reject invalid indices, missing node/edge references, and fewer than 2 steps.
+- **VL-1** `packages/shared/src/visual-lessons.ts` exports Zod schemas and inferred types for `ArrayVisualLesson`, `FlowVisualLesson`, `CompareVisualLesson`, `VisualLesson` (including optional step `predict` prompts), `LessonGuide` (including `thinkFirst` decision guide, `wordsToKnow`, `realWorldUse`, `edgeCases`, `fadedCode`, `patternDrill`, `interview` Q&A, interactive `quiz`, optional `checkYourself`, and optional full-prose `translations.ml`), and `StudyCard` (including optional `category` label and optional `extraVisuals` for follow-up animations such as `findAllPairs` and `slow/fast`). Refinements reject invalid indices, missing node/edge references, fewer than 2 steps, empty `howItWorks`, pattern drill answers not in `choices`, and quizzes/fadedCode/predict prompts without a correct option.
 - **VL-2** `globals.css` defines Warm Paper reading-mode tokens (`--paper-*`) scoped via `[data-reading-mode="paper"]` so the user can toggle calm cream reading mode inside a lesson without changing the rest of the app shell. Lesson prose enforces `max-width: 65ch` and `line-height: 1.65`. Both Light and Dark modes retain readable contrast (>= 4.5:1) when Warm Paper is off or on.
 - **VL-3** Three reusable client components live in `apps/web/src/components/visual-lessons/`:
   - `ArrayStepPlayer` — boxes, optional sliding window bracket, moving pointers, per-step metrics.
@@ -31,7 +31,7 @@
   4. Module 1 · `row-locking-deadlocks-and-concurrency-control-select-for-update-optimistic-vs-pessimistic-locking` (`ComparePlayer`)
   5. Module 1 · `what-happens-when-you-type-a-url-and-press-enter-end-to-end` (`FlowStepPlayer`)
 - **VL-7** Module 2.2 Core topics display a concise Study Card (1-line intuition, everyday analogy, when to use, complexity, common trap) even before their custom SVG visual is authored.
-- **VL-8** `/topics/[id]` renders `TopicStudyCard` above Notes when content exists for that topic, and renders nothing extra for topics without content yet. `Start timer` stays the page's single primary button.
+- **VL-8** `/topics/[id]` renders `TopicStudyCard` above Notes when content exists for that topic, and renders nothing extra for topics without content yet. `Start timer` stays the page's single primary button. Guided lessons organize content into 3 calm WAI-ARIA tabs (`1 · Learn`, `2 · Practice`, `3 · Interview` with roving `tabIndex` and `←`/`→` switching) while Study-Card-only topics remain flat with no tabs. `1 · Learn` shows the `Type:` badge, main animation (with optional inline `Predict first:` step prompts and bonus variations tucked behind `<details>`), plain-English explanation, `How it works`, and `Words to know`. `2 · Practice` holds the tap-only `fadedCode` blank, interleaving `patternDrill` (with live score), `Quick check` quiz, and full code example. `3 · Interview` holds the `If yes / If no` Decision Guide, fact cards, `Where real apps use this`, `Edge cases`, and `Interview point of view` Q&As. `two-pointers` includes a complete prose `English | മലയാളം` toggle (code & diagram labels stay in English).
 - **VL-9** Unit tests validate every authored lesson and card against the Zod schemas, plus lookup and player-step helper edge cases.
 
 ## Out of Scope (Later Phases)

@@ -5,12 +5,12 @@ import { computePointerOffsets } from "./player-state.ts";
 import { PlayerShell } from "./PlayerShell.tsx";
 import styles from "./visual-lessons.module.css";
 
-const CELL_W = 68;
-const CELL_H = 56;
-const CELL_GAP = 12;
-const PAD_X = 24;
-const WINDOW_TOP = 30;
-const ARRAY_TOP = 46;
+const CELL_W = 58;
+const CELL_H = 48;
+const CELL_GAP = 10;
+const PAD_X = 20;
+const WINDOW_TOP = 26;
+const ARRAY_TOP = 34;
 
 export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
   const count = lesson.values.length;
@@ -25,7 +25,7 @@ export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
         const highlights = new Map(step.highlights.map((h) => [h.index, h]));
         const pointers = computePointerOffsets(step.pointers);
         const maxStack = pointers.reduce((max, entry) => Math.max(max, entry.stackOrder), 0);
-        const height = ARRAY_TOP + CELL_H + 58 + maxStack * 26;
+        const height = ARRAY_TOP + CELL_H + 66 + maxStack * 26;
 
         return (
           <svg
@@ -46,7 +46,7 @@ export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
                     (step.window.end - step.window.start) * CELL_GAP +
                     12
                   }
-                  height={CELL_H + 28}
+                  height={CELL_H + 16}
                   rx={10}
                 />
                 {step.window.label ? (
@@ -85,7 +85,7 @@ export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
                   <text
                     className={styles.cellValue}
                     x={x + CELL_W / 2}
-                    y={ARRAY_TOP + (highlight?.tag ? 25 : 33)}
+                    y={ARRAY_TOP + (highlight?.tag ? 22 : 30)}
                     textAnchor="middle"
                   >
                     {String(value)}
@@ -94,7 +94,7 @@ export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
                     <text
                       className={styles.cellTag}
                       x={x + CELL_W / 2}
-                      y={ARRAY_TOP + 44}
+                      y={ARRAY_TOP + 38}
                       textAnchor="middle"
                     >
                       {highlight.tag}
@@ -103,7 +103,7 @@ export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
                   <text
                     className={styles.cellIndex}
                     x={x + CELL_W / 2}
-                    y={ARRAY_TOP + CELL_H + 15}
+                    y={ARRAY_TOP + CELL_H + 24}
                     textAnchor="middle"
                   >
                     [{String(index)}]
@@ -114,7 +114,7 @@ export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
 
             {pointers.map(({ pointer, stackOrder }) => {
               const centerX = PAD_X + pointer.index * (CELL_W + CELL_GAP) + CELL_W / 2;
-              const pillY = ARRAY_TOP + CELL_H + 26 + stackOrder * 26;
+              const pillY = ARRAY_TOP + CELL_H + 36 + stackOrder * 26;
               const pillW = Math.max(36, pointer.label.length * 8 + 16);
               return (
                 <g
@@ -127,7 +127,7 @@ export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
                       className={styles.pointerArrow}
                       data-tone={pointer.tone}
                       x1={0}
-                      y1={ARRAY_TOP + CELL_H + 18}
+                      y1={ARRAY_TOP + CELL_H + 27}
                       x2={0}
                       y2={pillY}
                     />
