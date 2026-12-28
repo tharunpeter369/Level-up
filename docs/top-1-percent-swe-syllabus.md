@@ -51,15 +51,21 @@ These are what separate engineers who understand systems from those who only kno
 - [Core] WebSockets vs Server-Sent Events vs long polling
 - [Core] CORS, cookies, same-origin policy
 - [Core] "What happens when you type a URL and press Enter", end to end
+  - _Edge cases to practice:_ DNS/HTTP cache hits (`304 Not Modified`), redirects (`301`/`302`) and HSTS HTTPS upgrade, CDN edge hit vs origin miss, and render-blocking CSS/JS delaying first paint.
+  - _Edge cases to practice:_ DNS/HTTP cache hits (`304 Not Modified`), redirects (`301`/`302`) and HSTS HTTPS upgrade, CDN edge hit vs origin miss, and render-blocking CSS/JS delaying first paint.
 - [Adv] Proxies, reverse proxies, CDNs at the network level, TCP congestion control basics
 
 ### 1.3 Database Internals
 
 - [Core] SQL fluency: joins, GROUP BY, subqueries, window functions, CTEs (learn PostgreSQL properly, not just MongoDB)
 - [Core] Indexes: B-trees, composite and covering indexes, when an index doesn't help
+  - _Edge cases to practice:_ tiny tables (Seq Scan wins), low selectivity (95% same value), `LOWER(email)` hiding an index, composite column order (leftmost prefix), and write slowdown per extra index.
+  - _Edge cases to practice:_ tiny tables (Seq Scan wins), low selectivity (95% same value), `LOWER(email)` hiding an index, composite column order (leftmost prefix), and write slowdown per extra index.
 - [Core] Transactions and ACID, isolation levels and their anomalies (dirty reads, phantom reads, etc.)
 - [Core] Normalization vs denormalization
 - [Core] Row locking, deadlocks, and concurrency control (SELECT ... FOR UPDATE, optimistic vs pessimistic locking)
+  - _Edge cases to practice:_ deadlocks from opposite lock order (always lock by ascending `id`), never calling slow external APIs inside a locked transaction, missing rows, and `SKIP LOCKED` vs atomic `WHERE stock > 0`.
+  - _Edge cases to practice:_ deadlocks from opposite lock order (always lock by ascending `id`), never calling slow external APIs inside a locked transaction, missing rows, and `SKIP LOCKED` vs atomic `WHERE stock > 0`.
 - [Core] Zero-downtime database migrations (expand-and-contract pattern, safe indexes, backfills)
 - [Adv] B-trees vs LSM trees, write-ahead logs, MVCC vs locking
 - [Adv] Query planners and reading EXPLAIN output
@@ -93,9 +99,27 @@ This is the main filter at top companies. Run it continuously, 1 to 2 problems a
 
 ### 2.2 Topics in Learning Order
 
+> **Before solving ANY problem (Think-first habit):** Ask the interviewer (or yourself) 4 quick questions before writing a single line of code:
+>
+> 1. _What shape is the input?_ (sorted or unsorted? empty? negatives? big size `n`?)
+> 2. _Can it have duplicates?_ (and must we keep them, skip repeats, or count all combinations?)
+> 3. _What exact output is expected?_ (one answer, all unique answers, the count, or indices vs values?)
+> 4. _What constraints/trade-offs matter?_ (extra memory allowed? modify in-place? read-heavy vs write-heavy?)
+
+> **Before solving ANY problem (Think-first decision guide):** Ask 4 quick questions before coding:
+>
+> 1. _Is the input sorted?_ → **Yes:** inward `L/R` or binary search. **No:** hash map if indices matter, else sort first (`O(n log n)`).
+> 2. _Can it have duplicates?_ → **Yes:** skip repeats after a match (unique answers) or multiply counts (`leftCount * rightCount`). **No:** simple move both `L++`, `R--`.
+> 3. _Do I need 1 answer, ALL unique answers, or the count?_ → **1:** stop on first match. **All / Count:** save & keep looping until pointers cross.
+> 4. _Is it contiguous or non-contiguous?_ → **Contiguous (side-by-side):** sliding window / prefix sum. **Non-contiguous:** two pointers / hash map / DP.
+
 1. [Core] Arrays and hashing
 2. [Core] Two pointers
+   - _Edge cases to practice:_ multiple matching pairs (save + move both `L++` and `R--`), sorted arrays with duplicates (skip repeats for unique pairs, or multiply `leftCount * rightCount` to count all combinations), unsorted arrays needing original indices (use hash map), empty/1-item lists, negatives/zeros, and opposite-ends (`L/R`) vs same-direction (`slow/fast`).
+   - _Edge cases to practice:_ multiple matching pairs (save + move both `L++` and `R--`), sorted arrays with duplicates (skip repeats for unique pairs, or multiply `leftCount * rightCount` to count all combinations), unsorted arrays needing original indices (use hash map), empty/1-item lists, negatives/zeros, and opposite-ends (`L/R`) vs same-direction (`slow/fast`).
 3. [Core] Sliding window (fixed and variable)
+   - _Edge cases to practice:_ `k <= 0` or `k > length`, all-negative arrays (don't init `best = 0`), frequency `Map` for duplicate chars, and variable `sum >= target` breaking with negative numbers.
+   - _Edge cases to practice:_ `k <= 0` or `k > length`, all-negative arrays (don't init `best = 0`), frequency `Map` for duplicate chars, and variable `sum >= target` breaking with negative numbers.
 4. [Core] Prefix sums
 5. [Core] Stacks and monotonic stacks
 6. [Core] Binary search, including rotated arrays and "binary search on the answer"

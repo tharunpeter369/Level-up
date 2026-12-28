@@ -42,6 +42,29 @@ export type ArrayWindow = z.infer<typeof ArrayWindowSchema>;
 
 const ArrayValueSchema = z.union([z.string(), z.number()]);
 
+export const LessonPredictOptionSchema = z.object({
+  label: z.string().min(1),
+  isCorrect: z.boolean(),
+  feedback: z.string().min(1),
+});
+export type LessonPredictOption = z.infer<typeof LessonPredictOptionSchema>;
+
+export const LessonPredictSchema = z
+  .object({
+    prompt: z.string().min(1),
+    options: z.array(LessonPredictOptionSchema).min(2).max(4),
+  })
+  .superRefine((predict, ctx) => {
+    if (!predict.options.some((opt) => opt.isCorrect)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Predict prompt must include at least one correct option",
+        path: ["options"],
+      });
+    }
+  });
+export type LessonPredict = z.infer<typeof LessonPredictSchema>;
+
 export const ArrayStepSchema = z.object({
   caption: z.string().min(1),
   badge: z.string().min(1).optional(),
@@ -50,6 +73,7 @@ export const ArrayStepSchema = z.object({
   pointers: z.array(ArrayPointerSchema).default([]),
   window: ArrayWindowSchema.optional(),
   metrics: z.array(LessonMetricSchema).default([]),
+  predict: LessonPredictSchema.optional(),
 });
 export type ArrayStep = z.infer<typeof ArrayStepSchema>;
 
@@ -271,15 +295,160 @@ export const VisualLessonSchema = z.discriminatedUnion("kind", [
 ]);
 export type VisualLesson = z.infer<typeof VisualLessonSchema>;
 
+export const LessonCodeExampleSchema = z.object({
+  language: z.string().min(1),
+  title: z.string().min(1),
+  code: z.string().min(1),
+});
+export type LessonCodeExample = z.infer<typeof LessonCodeExampleSchema>;
+
+export const LessonCheckSchema = z.object({
+  question: z.string().min(1),
+  answer: z.string().min(1),
+});
+export type LessonCheck = z.infer<typeof LessonCheckSchema>;
+
+export const LessonGlossaryItemSchema = z.object({
+  term: z.string().min(1),
+  plain: z.string().min(1),
+});
+export type LessonGlossaryItem = z.infer<typeof LessonGlossaryItemSchema>;
+
+export const LessonQuizOptionSchema = z.object({
+  label: z.string().min(1),
+  isCorrect: z.boolean(),
+  feedback: z.string().min(1),
+});
+export type LessonQuizOption = z.infer<typeof LessonQuizOptionSchema>;
+
+export const LessonQuizSchema = z
+  .object({
+    question: z.string().min(1),
+    options: z.array(LessonQuizOptionSchema).min(2).max(4),
+  })
+  .superRefine((quiz, ctx) => {
+    if (!quiz.options.some((opt) => opt.isCorrect)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Quiz must include at least one correct option",
+        path: ["options"],
+      });
+    }
+  });
+export type LessonQuiz = z.infer<typeof LessonQuizSchema>;
+
+export const LessonInterviewQaSchema = z.object({
+  question: z.string().min(1),
+  sampleAnswer: z.string().min(1),
+});
+export type LessonInterviewQa = z.infer<typeof LessonInterviewQaSchema>;
+
+export const LessonInterviewSchema = z.object({
+  howItIsAsked: z.array(z.string().min(1)).min(1),
+  qa: z.array(LessonInterviewQaSchema).min(1),
+});
+export type LessonInterview = z.infer<typeof LessonInterviewSchema>;
+
+export const LessonDecisionItemSchema = z.object({
+  question: z.string().min(1),
+  ifYes: z.string().min(1),
+  ifNo: z.string().min(1),
+});
+export type LessonDecisionItem = z.infer<typeof LessonDecisionItemSchema>;
+
+export const LessonFadedCodeSchema = z
+  .object({
+    title: z.string().min(1),
+    prompt: z.string().min(1),
+    codeBefore: z.string().min(1),
+    codeAfter: z.string().min(1),
+    options: z.array(LessonQuizOptionSchema).min(2).max(4),
+  })
+  .superRefine((drill, ctx) => {
+    if (!drill.options.some((opt) => opt.isCorrect)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Faded code drill must include at least one correct option",
+        path: ["options"],
+      });
+    }
+  });
+export type LessonFadedCode = z.infer<typeof LessonFadedCodeSchema>;
+
+export const LessonPatternDrillItemSchema = z
+  .object({
+    scenario: z.string().min(1),
+    choices: z.array(z.string().min(1)).min(2).max(4),
+    answer: z.string().min(1),
+    why: z.string().min(1),
+  })
+  .superRefine((item, ctx) => {
+    if (!item.choices.includes(item.answer)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Pattern drill answer "${item.answer}" must be one of its choices`,
+        path: ["answer"],
+      });
+    }
+  });
+export type LessonPatternDrillItem = z.infer<typeof LessonPatternDrillItemSchema>;
+
+export const LessonTranslationSchema = z.object({
+  category: z.string().min(1).optional(),
+  oneLiner: z.string().min(1),
+  whatIsIt: z.string().min(1),
+  whyItMatters: z.string().min(1),
+  analogy: z.string().min(1),
+  realWorldUse: z.string().min(1).optional(),
+  thinkFirst: z.array(LessonDecisionItemSchema).min(1).optional(),
+  howItWorks: z.array(z.string().min(1)).min(1),
+  wordsToKnow: z.array(LessonGlossaryItemSchema).optional(),
+  whenToUse: z.string().min(1).optional(),
+  complexityOrCost: z.string().min(1).optional(),
+  commonTrap: z.string().min(1).optional(),
+  edgeCases: z.array(z.string().min(1)).optional(),
+  interview: LessonInterviewSchema.optional(),
+  fadedCode: LessonFadedCodeSchema.optional(),
+  patternDrill: z.array(LessonPatternDrillItemSchema).min(1).optional(),
+  quiz: LessonQuizSchema.optional(),
+});
+export type LessonTranslation = z.infer<typeof LessonTranslationSchema>;
+
+export const LessonTranslationsSchema = z.object({
+  ml: LessonTranslationSchema.optional(),
+});
+export type LessonTranslations = z.infer<typeof LessonTranslationsSchema>;
+
+export const LessonGuideSchema = z.object({
+  whatIsIt: z.string().min(1),
+  whyItMatters: z.string().min(1),
+  thinkFirst: z.array(LessonDecisionItemSchema).min(1).optional(),
+  howItWorks: z.array(z.string().min(1)).min(1),
+  wordsToKnow: z.array(LessonGlossaryItemSchema).optional(),
+  realWorldUse: z.string().min(1).optional(),
+  edgeCases: z.array(z.string().min(1)).optional(),
+  codeExample: LessonCodeExampleSchema.optional(),
+  fadedCode: LessonFadedCodeSchema.optional(),
+  patternDrill: z.array(LessonPatternDrillItemSchema).min(1).optional(),
+  interview: LessonInterviewSchema.optional(),
+  quiz: LessonQuizSchema.optional(),
+  checkYourself: LessonCheckSchema.optional(),
+  translations: LessonTranslationsSchema.optional(),
+});
+export type LessonGuide = z.infer<typeof LessonGuideSchema>;
+
 export const StudyCardSchema = z.object({
   moduleNumber: z.number().int().positive(),
   slug: z.string().min(1),
   title: z.string().min(1),
+  category: z.string().min(1).optional(),
   oneLiner: z.string().min(1),
   analogy: z.string().min(1),
   whenToUse: z.string().min(1),
   complexityOrCost: z.string().min(1),
   commonTrap: z.string().min(1),
+  guide: LessonGuideSchema.optional(),
   visual: VisualLessonSchema.optional(),
+  extraVisuals: z.array(VisualLessonSchema).optional(),
 });
 export type StudyCard = z.infer<typeof StudyCardSchema>;

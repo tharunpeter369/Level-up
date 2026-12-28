@@ -64,7 +64,7 @@ export function ComparePlayer({ lesson }: { lesson: CompareVisualLesson }) {
         if (!step) return null;
         return (
           <svg
-            className={styles.svg}
+            className={styles.svgCompare}
             viewBox={`0 0 ${String(VIEW_W)} ${String(VIEW_H)}`}
             role="img"
             aria-label={`${lesson.title} — step ${String(stepIndex + 1)}: ${step.caption}`}

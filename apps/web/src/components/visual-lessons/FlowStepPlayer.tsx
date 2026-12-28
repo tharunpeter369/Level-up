@@ -42,7 +42,7 @@ export function FlowStepPlayer({ lesson }: { lesson: FlowVisualLesson }) {
 
         return (
           <svg
-            className={styles.svg}
+            className={styles.svgFlow}
             viewBox={`0 0 ${String(layout.width)} ${String(layout.height)}`}
             role="img"
             aria-label={`${lesson.title} — step ${String(stepIndex + 1)}: ${step.caption}`}
