@@ -14,6 +14,7 @@ src/
   study-sessions.ts study sessions & live timer: start, stop, manual CRUD, Monday-week list
   syllabus.ts     syllabus tree, progress counts, Done-when checklist, topic detail and Markdown notes
   dashboard.ts    home dashboard response: module progress, pattern stats, 5-week study hours, recent activity
+  visual-lessons.ts Study Card and SVG visual lesson contracts (Array, Flow, Compare players)
 ```
 
 ## Rules
