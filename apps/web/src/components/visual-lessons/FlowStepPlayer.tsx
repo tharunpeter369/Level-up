@@ -37,7 +37,13 @@ function edgeEndpoints(
   return { x1, y1, x2, y2, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, horizontal };
 }
 
-export function FlowStepPlayer({ lesson }: { lesson: FlowVisualLesson }) {
+export function FlowStepPlayer({
+  lesson,
+  lang = "en",
+}: {
+  lesson: FlowVisualLesson;
+  lang?: "en" | "ml";
+}) {
   const markerId = useId().replace(/:/g, "");
   const activeMarkerId = `${markerId}-active`;
   const { lanes, maxGroupSize } = computeEdgeLanes(lesson.edges);
@@ -45,10 +51,11 @@ export function FlowStepPlayer({ lesson }: { lesson: FlowVisualLesson }) {
   const nodeMap = new Map(lesson.nodes.map((node) => [node.id, node]));
 
   return (
-    <PlayerShell title={lesson.title} goal={lesson.goal} steps={lesson.steps}>
+    <PlayerShell title={lesson.title} goal={lesson.goal} steps={lesson.steps} lang={lang}>
       {(stepIndex) => {
         const step = lesson.steps[stepIndex];
         if (!step) return null;
+        const caption = lang === "ml" && step.mlCaption ? step.mlCaption : step.caption;
         const activeNodes = new Set(step.activeNodeIds);
         const activeEdges = new Set(step.activeEdgeIds);
         const nodeStates = new Map(step.nodeStates.map((state) => [state.id, state]));
@@ -64,7 +71,7 @@ export function FlowStepPlayer({ lesson }: { lesson: FlowVisualLesson }) {
             className={styles.svgFlow}
             viewBox={`0 0 ${String(layout.width)} ${String(layout.height)}`}
             role="img"
-            aria-label={`${lesson.title} — step ${String(stepIndex + 1)}: ${step.caption}`}
+            aria-label={`${lesson.title} — step ${String(stepIndex + 1)}: ${caption}`}
           >
             <defs>
               <marker

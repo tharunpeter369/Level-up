@@ -56,18 +56,25 @@ function CompareSide({ x, label, side }: { x: number; label: string; side: Compa
   );
 }
 
-export function ComparePlayer({ lesson }: { lesson: CompareVisualLesson }) {
+export function ComparePlayer({
+  lesson,
+  lang = "en",
+}: {
+  lesson: CompareVisualLesson;
+  lang?: "en" | "ml";
+}) {
   return (
-    <PlayerShell title={lesson.title} goal={lesson.goal} steps={lesson.steps}>
+    <PlayerShell title={lesson.title} goal={lesson.goal} steps={lesson.steps} lang={lang}>
       {(stepIndex) => {
         const step = lesson.steps[stepIndex];
         if (!step) return null;
+        const caption = lang === "ml" && step.mlCaption ? step.mlCaption : step.caption;
         return (
           <svg
             className={styles.svgCompare}
             viewBox={`0 0 ${String(VIEW_W)} ${String(VIEW_H)}`}
             role="img"
-            aria-label={`${lesson.title} — step ${String(stepIndex + 1)}: ${step.caption}`}
+            aria-label={`${lesson.title} — step ${String(stepIndex + 1)}: ${caption}`}
           >
             <CompareSide x={14} label={lesson.leftLabel} side={step.left} />
             <CompareSide x={354} label={lesson.rightLabel} side={step.right} />

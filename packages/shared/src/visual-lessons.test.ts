@@ -7,6 +7,7 @@ import {
   LessonGuideSchema,
   LessonPatternDrillItemSchema,
   LessonPredictSchema,
+  StoryVisualLessonSchema,
   StudyCardSchema,
 } from "./visual-lessons.ts";
 
@@ -247,5 +248,42 @@ describe("LessonGuideSchema", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+
+  it("validates StoryVisualLessonSchema", () => {
+    const valid = StoryVisualLessonSchema.safeParse({
+      kind: "story",
+      title: "Process vs Thread in 30 seconds",
+      goal: "Show isolation vs sharing visually",
+      durationSeconds: 30,
+      steps: [
+        {
+          sceneId: "process-vs-thread-intro",
+          label: "1 · Process",
+          caption: "Private room",
+        },
+        {
+          sceneId: "process-vs-thread-workers",
+          label: "2 · Threads",
+          caption: "Shared table",
+        },
+      ],
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.steps[0]?.durationMs).toBe(5000);
+    }
+
+    const unknownScene = StoryVisualLessonSchema.safeParse({
+      kind: "story",
+      title: "Bad story",
+      goal: "Goal",
+      durationSeconds: 30,
+      steps: [
+        { sceneId: "does-not-exist", label: "1", caption: "x" },
+        { sceneId: "process-vs-thread-intro", label: "2", caption: "y" },
+      ],
+    });
+    expect(unknownScene.success).toBe(false);
   });
 });

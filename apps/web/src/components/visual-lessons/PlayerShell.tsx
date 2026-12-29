@@ -8,6 +8,7 @@ import styles from "./visual-lessons.module.css";
 
 interface StepMeta {
   caption: string;
+  mlCaption?: string;
   badge?: string;
   metrics?: LessonMetric[];
   predict?: LessonPredict;
@@ -17,6 +18,7 @@ interface PlayerShellProps {
   title: string;
   goal: string;
   steps: readonly StepMeta[];
+  lang?: "en" | "ml";
   children: (stepIndex: number) => ReactNode;
 }
 
@@ -26,7 +28,7 @@ const AUTOPLAY_INTERVAL_MS = 2200;
  * Shared frame for ArrayStepPlayer, FlowStepPlayer, and ComparePlayer.
  * Handles Back / Next / Play / Reset buttons, live captions, and ArrowLeft/ArrowRight keyboard use.
  */
-export function PlayerShell({ title, goal, steps, children }: PlayerShellProps) {
+export function PlayerShell({ title, goal, steps, lang = "en", children }: PlayerShellProps) {
   const stepCount = steps.length;
   const [rawIndex, setRawIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -34,6 +36,8 @@ export function PlayerShell({ title, goal, steps, children }: PlayerShellProps) 
 
   const stepIndex = clampStep(rawIndex, stepCount);
   const activeStep = steps[stepIndex];
+  const caption =
+    lang === "ml" && activeStep?.mlCaption ? activeStep.mlCaption : (activeStep?.caption ?? "");
   const predict = activeStep?.predict;
   const chosenPrediction = predictions[stepIndex];
   const predictedOption =
@@ -114,8 +118,8 @@ export function PlayerShell({ title, goal, steps, children }: PlayerShellProps) 
 
       <div className={styles.stage}>{children(stepIndex)}</div>
 
-      <p className={styles.caption} aria-live="polite">
-        {activeStep?.caption ?? ""}
+      <p className={styles.caption} aria-live="polite" lang={lang === "ml" ? "ml" : undefined}>
+        {caption}
       </p>
 
       {metrics.length > 0 ? (

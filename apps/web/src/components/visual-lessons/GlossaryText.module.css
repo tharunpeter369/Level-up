@@ -1,0 +1,54 @@
+.termWrap {
+  position: relative;
+  display: inline;
+}
+
+.termBtn {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-bottom: 1.5px dotted var(--primary);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: help;
+  text-decoration: none;
+  border-radius: 2px;
+  transition:
+    background-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.termBtn:hover,
+.termBtn[aria-expanded="true"] {
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+}
+
+.popover {
+  display: inline-block;
+  margin-inline: var(--space-1);
+  margin-block: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.45;
+  vertical-align: baseline;
+}
+
+.popoverTerm {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  margin-right: var(--space-1);
+}
+
+.closeHint {
+  margin-left: var(--space-2);
+  opacity: 0.75;
+  font-weight: 600;
+}

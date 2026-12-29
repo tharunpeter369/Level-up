@@ -1,5 +1,6 @@
 import { StudyCardSchema } from "@skillforge/shared";
 import { describe, expect, it } from "vitest";
+import { SHARED_GLOSSARY } from "./glossary.ts";
 import { getStudyCard, STUDY_CARDS } from "./visual-lessons.ts";
 
 describe("authored visual lessons and study cards", () => {
@@ -31,7 +32,7 @@ describe("authored visual lessons and study cards", () => {
         1,
         "row-locking-deadlocks-and-concurrency-control-select-for-update-optimistic-vs-pessimistic-locking",
       )?.visual?.kind,
-    ).toBe("compare");
+    ).toBe("flow");
     expect(
       getStudyCard(1, "what-happens-when-you-type-a-url-and-press-enter-end-to-end")?.visual?.kind,
     ).toBe("flow");
@@ -54,6 +55,83 @@ describe("authored visual lessons and study cards", () => {
     const mod2Cards = STUDY_CARDS.filter((card) => card.moduleNumber === 2);
     expect(mod2Cards.length).toBe(17);
     expect(getStudyCard(99, "missing")).toBeUndefined();
+  });
+
+  it("uses the animated story player on the 4 CS Fundamentals opener topics with ML captions", () => {
+    const storyCards = STUDY_CARDS.filter(
+      (card) => card.moduleNumber === 1 && card.visual?.kind === "story",
+    );
+    expect(storyCards.length).toBe(4);
+
+    const processCard = getStudyCard(
+      1,
+      "processes-vs-threads-context-switching-cpu-scheduling-basics",
+    );
+    expect(processCard?.visual?.kind).toBe("story");
+    if (processCard?.visual?.kind === "story") {
+      expect(processCard.visual.durationSeconds).toBe(35);
+      expect(processCard.visual.steps.length).toBe(7);
+      expect(processCard.visual.steps.some((s) => s.sceneId === "process-vs-thread-chrome")).toBe(
+        true,
+      );
+      expect(processCard.visual.steps.every((s) => Boolean(s.mlCaption))).toBe(true);
+    }
+
+    const thirtySecondCases: [string, string][] = [
+      [
+        "memory-stack-vs-heap-virtual-memory-paging-garbage-collection-basics",
+        "memory-virtual-map",
+      ],
+      [
+        "concurrency-race-conditions-mutexes-semaphores-deadlocks-and-how-to-prevent-them",
+        "concurrency-deadlock-freeze",
+      ],
+      [
+        "blocking-vs-non-blocking-i-o-async-i-o-and-how-epoll-kqueue-enable-node-s-model",
+        "io-libuv-pool",
+      ],
+    ];
+
+    for (const [slug, expectedScene] of thirtySecondCases) {
+      const card = getStudyCard(1, slug);
+      expect(card?.visual?.kind, `Expected story visual on ${slug}`).toBe("story");
+      if (card?.visual?.kind === "story") {
+        expect(card.visual.durationSeconds).toBe(30);
+        expect(card.visual.steps.length).toBe(5);
+        expect(card.visual.steps.every((s) => s.durationMs === 6000)).toBe(true);
+        expect(card.visual.steps.every((s) => Boolean(s.mlCaption))).toBe(true);
+        expect(card.visual.steps.some((s) => s.sceneId === expectedScene)).toBe(true);
+        expect(card.visual.steps.some((s) => Boolean(s.predict))).toBe(true);
+      }
+    }
+  });
+
+  it("covers all key technical terms in Processes vs threads edge cases via glossary", () => {
+    const card = getStudyCard(1, "processes-vs-threads-context-switching-cpu-scheduling-basics");
+    expect(card?.guide?.edgeCases?.length).toBeGreaterThanOrEqual(3);
+    expect(card?.guide?.seniorEdgeCases?.length).toBeGreaterThanOrEqual(2);
+    expect(card?.guide?.translations?.ml?.seniorEdgeCases?.length).toBeGreaterThanOrEqual(2);
+
+    const knownTerms = new Set<string>([
+      ...(card?.guide?.wordsToKnow?.map((w) => w.term.toLowerCase()) ?? []),
+      ...SHARED_GLOSSARY.flatMap((g) => [g.term, ...(g.aliases ?? [])]).map((t) => t.toLowerCase()),
+    ]);
+    for (const term of [
+      "core",
+      "thrashing",
+      "thread pool",
+      "fork",
+      "copy-on-write",
+      "pid",
+      "wait()",
+      "zombie process",
+      "orphan process",
+      "ram",
+      "redis",
+      "os.cpus().length",
+    ]) {
+      expect(knownTerms.has(term), `Missing glossary definition for "${term}"`).toBe(true);
+    }
   });
 
   it("keeps SVG labels within safe box widths across all cards", () => {
@@ -86,7 +164,7 @@ describe("authored visual lessons and study cards", () => {
               `Flow node sublabel too long in ${card.slug}: "${node.sublabel ?? ""}"`,
             ).toBeLessThanOrEqual(18);
           }
-        } else {
+        } else if (visual.kind === "compare") {
           for (const step of visual.steps) {
             for (const side of [step.left, step.right]) {
               expect(

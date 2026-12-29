@@ -145,6 +145,7 @@
   stroke-width: 2;
 }
 
+/* SVG user-space font sizes (px maps 1:1 to fixed viewBox units so labels stay aligned inside SVG boxes regardless of root font-size scaling). */
 .cellValue {
   fill: var(--ink);
   font-family: var(--font-data);

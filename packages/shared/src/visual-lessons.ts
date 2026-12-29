@@ -67,6 +67,7 @@ export type LessonPredict = z.infer<typeof LessonPredictSchema>;
 
 export const ArrayStepSchema = z.object({
   caption: z.string().min(1),
+  mlCaption: z.string().min(1).optional(),
   badge: z.string().min(1).optional(),
   values: z.array(ArrayValueSchema).min(1).optional(),
   highlights: z.array(ArrayCellHighlightSchema).default([]),
@@ -161,6 +162,7 @@ export type FlowPacket = z.infer<typeof FlowPacketSchema>;
 
 export const FlowStepSchema = z.object({
   caption: z.string().min(1),
+  mlCaption: z.string().min(1).optional(),
   badge: z.string().min(1).optional(),
   activeNodeIds: z.array(z.string().min(1)).default([]),
   activeEdgeIds: z.array(z.string().min(1)).default([]),
@@ -271,6 +273,7 @@ export type CompareSideState = z.infer<typeof CompareSideStateSchema>;
 
 export const CompareStepSchema = z.object({
   caption: z.string().min(1),
+  mlCaption: z.string().min(1).optional(),
   badge: z.string().min(1).optional(),
   left: CompareSideStateSchema,
   right: CompareSideStateSchema,
@@ -288,12 +291,62 @@ export const CompareVisualLessonSchema = z.object({
 });
 export type CompareVisualLesson = z.infer<typeof CompareVisualLessonSchema>;
 
+// ── StoryPlayer (short 30s animated conceptual explainers) ───────────────────
+
+export const StorySceneIdSchema = z.enum([
+  "process-vs-thread-intro",
+  "process-vs-thread-workers",
+  "process-vs-thread-sharing",
+  "process-vs-thread-crash",
+  "process-vs-thread-race",
+  "process-vs-thread-chrome",
+  "process-vs-thread-usecases",
+  "memory-stack-heap-intro",
+  "memory-virtual-map",
+  "memory-gc-sweep",
+  "memory-overflow-vs-leak",
+  "memory-real-app",
+  "concurrency-race-clash",
+  "concurrency-mutex-fix",
+  "concurrency-semaphore",
+  "concurrency-deadlock-freeze",
+  "concurrency-lock-order-fix",
+  "io-blocking-wait",
+  "io-epoll-doorbell",
+  "io-node-event-loop",
+  "io-libuv-pool",
+  "io-cpu-block-trap",
+]);
+export type StorySceneId = z.infer<typeof StorySceneIdSchema>;
+
+export const StoryStepSchema = z.object({
+  sceneId: StorySceneIdSchema,
+  label: z.string().min(1),
+  badge: z.string().min(1).optional(),
+  caption: z.string().min(1),
+  mlCaption: z.string().min(1).optional(),
+  durationMs: z.number().int().min(1000).max(15000).default(5000),
+  metrics: z.array(LessonMetricSchema).optional(),
+  predict: LessonPredictSchema.optional(),
+});
+export type StoryStep = z.infer<typeof StoryStepSchema>;
+
+export const StoryVisualLessonSchema = z.object({
+  kind: z.literal("story"),
+  title: z.string().min(1),
+  goal: z.string().min(1),
+  durationSeconds: z.number().int().min(5).max(120),
+  steps: z.array(StoryStepSchema).min(2),
+});
+export type StoryVisualLesson = z.infer<typeof StoryVisualLessonSchema>;
+
 // ── Union + StudyCard ────────────────────────────────────────────────────────
 
 export const VisualLessonSchema = z.discriminatedUnion("kind", [
   ArrayVisualLessonSchema,
   FlowVisualLessonSchema,
   CompareVisualLessonSchema,
+  StoryVisualLessonSchema,
 ]);
 export type VisualLesson = z.infer<typeof VisualLessonSchema>;
 
@@ -409,6 +462,7 @@ export const LessonTranslationSchema = z.object({
   complexityOrCost: z.string().min(1).optional(),
   commonTrap: z.string().min(1).optional(),
   edgeCases: z.array(z.string().min(1)).optional(),
+  seniorEdgeCases: z.array(z.string().min(1)).optional(),
   interview: LessonInterviewSchema.optional(),
   fadedCode: LessonFadedCodeSchema.optional(),
   patternDrill: z.array(LessonPatternDrillItemSchema).min(1).optional(),
@@ -429,6 +483,7 @@ export const LessonGuideSchema = z.object({
   wordsToKnow: z.array(LessonGlossaryItemSchema).optional(),
   realWorldUse: z.string().min(1).optional(),
   edgeCases: z.array(z.string().min(1)).optional(),
+  seniorEdgeCases: z.array(z.string().min(1)).optional(),
   codeExample: LessonCodeExampleSchema.optional(),
   fadedCode: LessonFadedCodeSchema.optional(),
   patternDrill: z.array(LessonPatternDrillItemSchema).min(1).optional(),

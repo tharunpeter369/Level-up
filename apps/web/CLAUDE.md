@@ -40,8 +40,9 @@ src/
     SystemStatus      async server component in the footer, inside Suspense
     PageHeader, EmptyState, Button, ButtonLink (link that looks like a button), TextField, Badge
     ConfirmButton     client; a delete button that asks first, in place
-    visual-lessons/   TopicStudyCard (Warm Paper toggle), PlayerShell, ArrayStepPlayer, FlowStepPlayer, ComparePlayer, VisualLessonPlayer
+    visual-lessons/   TopicStudyCard (Warm Paper toggle), GlossaryText (tap-to-explain inline terms), StoryPlayer (+ ProcessThreadStory 35s pilot, MemoryStory 30s, ConcurrencyStory 30s, EventLoopStory 30s), PlayerShell, ArrayStepPlayer, FlowStepPlayer, ComparePlayer, VisualLessonPlayer
   content/
+    glossary.ts       shared cross-lesson EN/ML glossary powering GlossaryText popovers across all 3 tabs
     visual-lessons.ts validated visual lessons + Study Cards index (wires modules/* + Module 2.2 Core cards)
     modules/
       module-1.ts     Module 1 (CS Fundamentals): all 27 topics (21 Core 3-tab SVG lessons + 6 Adv cards, EN + ML)

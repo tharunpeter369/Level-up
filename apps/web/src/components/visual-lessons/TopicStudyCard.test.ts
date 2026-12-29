@@ -65,6 +65,46 @@ describe("TopicStudyCard SSR rendering", () => {
     }
   });
 
+  it("renders the animated StoryPlayer across all 4 Module 1 story topics", () => {
+    const cases: [string, string, string, string][] = [
+      [
+        "processes-vs-threads-context-switching-cpu-scheduling-basics",
+        "35s animated explainer",
+        "00:00 / 00:35",
+        "6 · Chrome",
+      ],
+      [
+        "memory-stack-vs-heap-virtual-memory-paging-garbage-collection-basics",
+        "30s animated explainer",
+        "00:00 / 00:30",
+        "2 · Virtual map",
+      ],
+      [
+        "concurrency-race-conditions-mutexes-semaphores-deadlocks-and-how-to-prevent-them",
+        "30s animated explainer",
+        "00:00 / 00:30",
+        "4 · Deadlock",
+      ],
+      [
+        "blocking-vs-non-blocking-i-o-async-i-o-and-how-epoll-kqueue-enable-node-s-model",
+        "30s animated explainer",
+        "00:00 / 00:30",
+        "4 · libuv pool",
+      ],
+    ];
+
+    for (const [slug, badge, clock, chapter] of cases) {
+      const card = getStudyCard(1, slug);
+      expect(card, `Missing story card ${slug}`).toBeDefined();
+      if (!card) continue;
+      const html = renderToStaticMarkup(createElement(TopicStudyCard, { card }));
+      expect(html).toContain(badge);
+      expect(html).toContain(clock);
+      expect(html).toContain(chapter);
+      expect(html).toContain("<svg");
+    }
+  });
+
   it("renders study-card-only Module 2.2 topics without an SVG player", () => {
     const card = getStudyCard(2, "arrays-and-hashing");
     expect(card).toBeDefined();

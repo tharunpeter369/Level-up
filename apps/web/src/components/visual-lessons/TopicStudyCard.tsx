@@ -1,7 +1,9 @@
 "use client";
 
 import type { StudyCard } from "@skillforge/shared";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { SHARED_GLOSSARY } from "../../content/glossary.ts";
+import { GlossaryText, type InlineGlossaryEntry } from "./GlossaryText.tsx";
 import styles from "./TopicStudyCard.module.css";
 import { VisualLessonPlayer } from "./VisualLessonPlayer.tsx";
 
@@ -34,10 +36,35 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
   const complexityOrCost = (useMl ? ml.complexityOrCost : undefined) ?? card.complexityOrCost;
   const commonTrap = (useMl ? ml.commonTrap : undefined) ?? card.commonTrap;
   const edgeCases = (useMl ? ml.edgeCases : undefined) ?? card.guide?.edgeCases;
+  const seniorEdgeCases = (useMl ? ml.seniorEdgeCases : undefined) ?? card.guide?.seniorEdgeCases;
   const interview = (useMl ? ml.interview : undefined) ?? card.guide?.interview;
   const fadedCode = (useMl ? ml.fadedCode : undefined) ?? card.guide?.fadedCode;
   const patternDrill = (useMl ? ml.patternDrill : undefined) ?? card.guide?.patternDrill;
   const quiz = (useMl ? ml.quiz : undefined) ?? card.guide?.quiz;
+
+  const glossaryEntries = useMemo<InlineGlossaryEntry[]>(() => {
+    const merged: InlineGlossaryEntry[] = [];
+    const seen = new Set<string>();
+    for (const item of wordsToKnow ?? []) {
+      const key = item.term.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push({ term: item.term, plain: item.plain });
+      }
+    }
+    for (const item of SHARED_GLOSSARY) {
+      const key = item.term.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push({
+          term: item.term,
+          aliases: item.aliases,
+          plain: useMl ? item.mlPlain : item.plain,
+        });
+      }
+    }
+    return merged;
+  }, [wordsToKnow, useMl]);
 
   const pickedQuiz = selectedOption === null ? undefined : quiz?.options[selectedOption];
   const pickedFaded = selectedFaded === null ? undefined : fadedCode?.options[selectedFaded];
@@ -185,7 +212,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
             hidden={activeTab !== "learn"}
             className={styles.tabPanel}
           >
-            {card.visual ? <VisualLessonPlayer lesson={card.visual} /> : null}
+            {card.visual ? (
+              <VisualLessonPlayer lesson={card.visual} lang={useMl ? "ml" : "en"} />
+            ) : null}
 
             {card.extraVisuals && card.extraVisuals.length > 0 ? (
               <details className={styles.moreVisuals}>
@@ -196,7 +225,11 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                 </summary>
                 <div className={styles.extraVisuals}>
                   {card.extraVisuals.map((extra) => (
-                    <VisualLessonPlayer key={extra.title} lesson={extra} />
+                    <VisualLessonPlayer
+                      key={extra.title}
+                      lesson={extra}
+                      lang={useMl ? "ml" : "en"}
+                    />
                   ))}
                 </div>
               </details>
@@ -208,13 +241,17 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                   <h3 className={styles.subHeading}>
                     {useMl ? "ആദ്യം മുതൽ · ഇതെന്താണ്?" : "Start from zero · What is it?"}
                   </h3>
-                  <p className={styles.bodyText}>{whatIsIt}</p>
+                  <p className={styles.bodyText}>
+                    <GlossaryText text={whatIsIt ?? ""} entries={glossaryEntries} />
+                  </p>
                 </div>
                 <div className={styles.guideBlock}>
                   <h3 className={styles.subHeading}>
                     {useMl ? "ഇത് എന്തിന് വേണം?" : "Why do we need it?"}
                   </h3>
-                  <p className={styles.bodyText}>{whyItMatters}</p>
+                  <p className={styles.bodyText}>
+                    <GlossaryText text={whyItMatters ?? ""} entries={glossaryEntries} />
+                  </p>
                 </div>
               </div>
 
@@ -237,7 +274,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                     </h3>
                     <ol className={styles.stepsList}>
                       {howItWorks.map((item, index) => (
-                        <li key={`${String(index)}-${item}`}>{item}</li>
+                        <li key={`${String(index)}-${item}`}>
+                          <GlossaryText text={item} entries={glossaryEntries} />
+                        </li>
                       ))}
                     </ol>
                   </div>
@@ -559,7 +598,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
             <dl className={styles.factsThree}>
               <div className={styles.fact}>
                 <dt>{useMl ? "എപ്പോൾ ഉപയോഗിക്കാം" : "When to use"}</dt>
-                <dd>{whenToUse}</dd>
+                <dd>
+                  <GlossaryText text={whenToUse} entries={glossaryEntries} />
+                </dd>
               </div>
               <div className={styles.fact}>
                 <dt>{useMl ? "സമയം / മെമ്മറി ചെലവ്" : "Cost / Complexity"}</dt>
@@ -567,7 +608,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
               </div>
               <div className={styles.fact} data-tone="warn">
                 <dt>{useMl ? "സൂക്ഷിക്കേണ്ടത് (സാധാരണ തെറ്റ്)" : "Watch out (common trap)"}</dt>
-                <dd>{commonTrap}</dd>
+                <dd>
+                  <GlossaryText text={commonTrap} entries={glossaryEntries} />
+                </dd>
               </div>
             </dl>
 
@@ -576,7 +619,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                 <h3 className={styles.subHeading}>
                   {useMl ? "യഥാർത്ഥ ആപ്പുകളിൽ ഉപയോഗം" : "Where real apps use this"}
                 </h3>
-                <p className={styles.bodyText}>{realWorldUse}</p>
+                <p className={styles.bodyText}>
+                  <GlossaryText text={realWorldUse} entries={glossaryEntries} />
+                </p>
               </div>
             ) : null}
 
@@ -589,10 +634,29 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                 </h3>
                 <ul className={styles.bulletList}>
                   {edgeCases.map((item, index) => (
-                    <li key={`${String(index)}-${item}`}>{item}</li>
+                    <li key={`${String(index)}-${item}`}>
+                      <GlossaryText text={item} entries={glossaryEntries} />
+                    </li>
                   ))}
                 </ul>
               </div>
+            ) : null}
+
+            {seniorEdgeCases && seniorEdgeCases.length > 0 ? (
+              <details className={styles.moreVisuals}>
+                <summary className={styles.moreVisualsSummary}>
+                  {useMl
+                    ? `ആഴത്തിലുള്ള OS ഇന്റർവ്യൂ ട്രാപ്പുകൾ (${String(seniorEdgeCases.length)} അധികം)`
+                    : `Senior / deeper OS traps (${String(seniorEdgeCases.length)} optional deep dive)`}
+                </summary>
+                <ul className={styles.bulletList}>
+                  {seniorEdgeCases.map((item, index) => (
+                    <li key={`sr-${String(index)}-${item}`}>
+                      <GlossaryText text={item} entries={glossaryEntries} />
+                    </li>
+                  ))}
+                </ul>
+              </details>
             ) : null}
 
             {interview ? (
@@ -611,7 +675,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                   {interview.qa.map((item) => (
                     <details key={item.question} className={styles.qaItem}>
                       <summary className={styles.qaQuestion}>{item.question}</summary>
-                      <p className={styles.qaAnswer}>{item.sampleAnswer}</p>
+                      <p className={styles.qaAnswer}>
+                        <GlossaryText text={item.sampleAnswer} entries={glossaryEntries} />
+                      </p>
                     </details>
                   ))}
                 </div>

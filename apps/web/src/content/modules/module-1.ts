@@ -21,7 +21,7 @@ const PROCESSES_VS_THREADS_CARD: StudyCard = {
     "Spawning thousands of OS threads hoping for instant speed — each thread uses stack memory (often 1–8 MB) and forces the CPU to waste time context switching (thrashing).",
   guide: {
     whatIsIt:
-      "When you launch a program like Node or Chrome, the operating system (OS) creates a process — a private container with its own memory, open files, and security rules. Inside one process, you can create one or more threads that actually run instructions on CPU cores while sharing that process's memory.",
+      "Every running app starts as a process — a private container with its own memory and open files. Inside that box, the OS starts 1 main thread to run your code line by line. When the app needs parallel work, it adds more sibling threads inside the SAME process box (never inside the main thread). All sibling threads share that process's Heap memory, while each keeps its own tiny stack.",
     whyItMatters:
       "Choosing wrong wastes gigabytes of RAM or brings down your whole app. If one thread crashes from a bad pointer, the whole process dies; if a separate process crashes, the other processes stay alive. And when runnable threads far outnumber CPU cores, the CPU spends more time switching tasks than finishing work.",
     thinkFirst: [
@@ -46,10 +46,14 @@ const PROCESSES_VS_THREADS_CARD: StudyCard = {
       "The OS starts a main thread inside that process to execute your code line by line.",
       "If extra threads are spawned, they share the heap and open files, but each keeps its own tiny call stack and CPU registers.",
       "The OS scheduler gives each runnable thread a short turn (time slice) on a CPU core.",
-      "Switching threads saves and restores registers; switching processes also swaps the memory page table, which is heavier.",
-      "When a child process finishes, its parent reads its exit status so it does not linger as a zombie process.",
+      "Switching threads saves and restores registers; switching processes also swaps the memory page table, which is heavier — and you/your framework decide how many processes or threads to request while the OS builds the walls, schedules turns, and reaps finished children.",
     ],
     wordsToKnow: [
+      {
+        term: "Processor (CPU) vs Process",
+        plain:
+          "Processor is the physical chip (Intel/Apple M-chip). Process is a running app in memory.",
+      },
       {
         term: "Process",
         plain: "A running program inside its own private memory box.",
@@ -77,12 +81,17 @@ const PROCESSES_VS_THREADS_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Chrome gives each browser tab its own process so one crashed tab never kills the rest; Postgres uses one process per client connection; Java and Go run bounded worker/goroutine pools inside one process.",
+      "Real example — how Chrome uses BOTH at once: Chrome gives each browser tab its own separate PROCESS (so if a YouTube tab crashes or gets attacked, your Bank tab's private memory and passwords stay completely safe). Inside ONE single tab, Chrome runs multiple sibling THREADS — Main (clicks & JavaScript), Audio (sound), and Paint/Compositor (smooth 60 fps scrolling) — all sharing that one tab's memory. In Node.js, your app is 1 Process with 1 Main JS Thread running the event loop (handling thousands of waiting DB/API users) plus a small hidden libuv pool of 4 sibling threads for slow file/crypto work. You only reach for worker_threads (CPU-heavy math/images) or multiple Node processes behind Nginx/PM2 (crash safety + using all CPU cores).",
     edgeCases: [
-      "fork + copy-on-write: duplicating a large process looks cheap at first, but if the child writes to many pages, physical RAM usage suddenly doubles (classic Redis background-save spike).",
-      "Thread-per-request overload: creating 10,000 OS threads wastes gigabytes on stacks and triggers heavy scheduling overhead — use a bounded thread pool or async I/O.",
-      "Context-switch thrashing: running 500 CPU-busy threads on 4 cores makes every request slower because CPU caches get wiped on every switch.",
-      "Zombie vs orphan processes: if a parent forgets to wait() on a finished child, it stays a zombie holding a PID slot; if the parent dies first, the child becomes an orphan adopted by PID 1.",
+      "Too many threads (thread-per-request overload): Imagine hiring 10,000 chefs for 10,000 pizza orders — they fill the whole building and run out of room. In code, each thread reserves its own stack RAM (often 1–8 MB), so 10,000 threads burn gigabytes. Fix: use async I/O (event loop) when mostly waiting on DB/APIs, or a small reusable thread pool.",
+      "Too many heavy tasks on few cores (thrashing): Imagine 4 chefs (4 CPU cores = 4 hands that can truly cook at the same instant) trying to cook 500 heavy meals by swapping pots every second. They spend all their time swapping instead of cooking, and forget where ingredients were (CPU cache wiped). Fix: keep CPU-heavy workers close to os.cpus().length.",
+      "OS & CPU differences (macOS / Windows / Linux · Intel / AMD / Apple Silicon): The big idea is the exact same everywhere. Only low-level startup speed differs slightly (Linux forks cheaply; Windows historically favored threads), and chip core counts vary — so always size a worker pool with os.cpus().length instead of hardcoding a number.",
+      "Can you create unlimited processes or threads? No — each OS thread reserves ~1–8 MB of stack RAM (hitting OOM crashes), and OS safety caps (ulimit / pid_max) stop one runaway app from taking over the machine. Fix: cap worker pools and use async I/O when waiting on networks or databases.",
+    ],
+    seniorEdgeCases: [
+      "Hardware threads vs software threads: Don't confuse chip specs (Intel i7/i9 '8 cores / 16 threads' via Hyper-Threading, or Apple Silicon P+E cores) with software threads created by your code. os.cpus().length gives the chip's logical count — match CPU-heavy pools to it, and use async I/O or lightweight goroutines (~2 KB starting stack) for massive waiting workloads.",
+      "Cloning a big process (fork + copy-on-write): When a process clones itself using fork, the OS lets parent and child share the same memory pages for free at first. The moment one writes a change, the OS copies that page. If the child changes almost everything, physical RAM suddenly doubles (a classic Redis background-save memory spike).",
+      "Finished children not cleaned up (zombie vs orphan): When a child process finishes, the OS keeps a tiny receipt (a PID slot) until the parent calls wait() to read its result. If the parent forgets, the dead child stays stuck as a zombie process. If the parent dies first, the running child becomes an orphan process adopted and cleaned up by PID 1.",
     ],
     codeExample: {
       language: "js",
@@ -101,7 +110,7 @@ function runInWorker(payload) {
   });
 }
 
-console.log("Safe max CPU workers:", POOL_SIZE);`,
+export { POOL_SIZE, runInWorker };`,
     },
     fadedCode: {
       title: "Choosing worker count — fill the missing line",
@@ -174,6 +183,12 @@ console.log("Safe max CPU workers:", POOL_SIZE);`,
           sampleAnswer:
             "Whenever fault isolation or security matters more than microsecond memory sharing — for example, browser tabs, worker sandboxes, or running separate app instances behind a load balancer so a crash or leak in one worker cannot take down the others.",
         },
+        {
+          question:
+            "If you have a 4-core container running a Node.js API, how do you actually use all 4 CPU cores safely?",
+          sampleAnswer:
+            "One Node process runs your JavaScript on one main thread, so it can only saturate one CPU core. I run 4 separate Node processes behind a load balancer or PM2 cluster mode for crash isolation and full core utilization, and reserve worker_threads strictly for rare CPU-heavy tasks like image resizing so the event loop stays responsive.",
+        },
       ],
     },
     quiz: {
@@ -203,13 +218,13 @@ console.log("Safe max CPU workers:", POOL_SIZE);`,
         oneLiner:
           "Process എന്നാൽ സ്വന്തമായി വേർതിരിച്ച മെമ്മറിയുള്ള ഒരു റണ്ണിംഗ് പ്രോഗ്രാമാണ്. Thread എന്നാൽ ആ പ്രോഗ്രാമിനുള്ളിൽ ഒരേ മെമ്മറി പങ്കിട്ട് പ്രവർത്തിക്കുന്ന ചെറിയ worker ആണ്.",
         whatIsIt:
-          "Node അല്ലെങ്കിൽ Chrome പോലൊരു ആപ്പ് തുറക്കുമ്പോൾ, OS ഒരു process ഉണ്ടാക്കുന്നു — സ്വന്തം മെമ്മറിയും ഫയൽ ലിസ്റ്റും ഉള്ള ഒരു സുരക്ഷിത പെട്ടി. അതിനുള്ളിൽ കോഡ് ഓടിക്കാൻ ഒന്നോ അതിലധികമോ threads ഉണ്ടാകാം; അവ ഒരേ മെമ്മറി പങ്കിടുന്നു.",
+          "ഓരോ റണ്ണിംഗ് ആപ്പും തുടങ്ങുന്നത് ഒരു process ആയിട്ടാണ് — സ്വന്തം മെമ്മറിയും ഫയലുകളും ഉള്ള ഒരു സുരക്ഷിത പെട്ടി. ആ പെട്ടിക്കുള്ളിൽ കോഡ് ഓടിക്കാൻ OS ഒരു main thread (ആദ്യ worker) തുടങ്ങുന്നു. കൂടുതൽ ജോലികൾ ഒരുമിച്ച് ചെയ്യണമെങ്കിൽ അതേ process പെട്ടിക്കുള്ളിൽ തന്നെ സഹോദരങ്ങളെപ്പോലെ (siblings) കൂടുതൽ threads ചേർക്കും — main thread-നുള്ളിലല്ല. അവയെല്ലാം ആ process-ന്റെ Heap മെമ്മറി പങ്കിടും, പക്ഷേ ഓരോന്നിനും സ്വന്തം ചെറിയ stack ഉണ്ടാകും.",
         whyItMatters:
           "തെറ്റായ രീതി തിരഞ്ഞെടുത്താൽ RAM മുഴുവൻ നിറയുകയോ ആപ്പ് മുഴുവൻ crash ആകുകയോ ചെയ്യും. ഒരു thread crash ആയാൽ ആ process മുഴുവൻ നിലയ്ക്കും. എന്നാൽ വേറെ process ആണെങ്കിൽ ബാക്കിയുള്ളവ സുരക്ഷിതമായി തുടരും.",
         analogy:
           "Process എന്നാൽ സ്വന്തം ഫ്രിഡ്ജും അടുപ്പും ഉള്ള വേറൊരു അടുക്കള പോലെയാണ്. Threads എന്നാൽ ഒരേ അടുക്കളയിൽ ഒരുമിച്ച് പാചകം ചെയ്യുന്ന രണ്ട് ഷെഫുമാരാണ് — സാധനങ്ങൾ വേഗം കൈമാറാം, പക്ഷേ ശ്രദ്ധിച്ചില്ലെങ്കിൽ ഒരേ പാത്രത്തിൽ തമ്മിൽ തട്ടും.",
         realWorldUse:
-          "Chrome ഓരോ ടാബിനും വേറെ process നൽകുന്നു (ഒന്ന് crash ആയാലും ബാക്കിയുള്ളവ ഓടും). Postgres ഓരോ കണക്ഷനും വേറെ process ഉപയോഗിക്കുന്നു. Java/Go പോലുള്ളവ bounded worker pool ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — Chrome രണ്ടും ഒരുമിച്ച് എങ്ങനെ ഉപയോഗിക്കുന്നു: Chrome ഓരോ ടാബിനും വേർതിരിച്ച Process നൽകുന്നു (YouTube ടാബ് crash ആയാലും നിങ്ങളുടെ Bank ടാബിന്റെ പാസ്വേഡും ഡാറ്റയും സുരക്ഷിതമായിരിക്കും). എന്നാൽ ഒരേ ടാബിനുള്ളിൽ Main (ക്ലിക്കുകളും JS-ഉം), Audio (ശബ്ദം), Paint (സ്മൂത്ത് സ്ക്രോളിംഗും ആനിമേഷനും) എന്നിവയ്ക്കായി സഹോദരങ്ങളായ Threads ഓടുന്നു — അവയെല്ലാം ആ ഒരു ടാബിന്റെ മെമ്മറി പങ്കിടുന്നു. Node.js-ൽ ആപ്പ് 1 Process ആണ്: അതിലെ Main JS Thread event loop വഴി ആയിരക്കണക്കിന് DB/API കാത്തിരിപ്പുകൾ കൈകാര്യം ചെയ്യും, ഒപ്പം file/crypto ജോലികൾക്കായി libuv-ന്റെ ചെറിയ 4-thread pool-ഉം ഉണ്ടാകും. CPU-heavy ജോലിക്കാണ് worker_threads-ഉം, crash safety/കൂടുതൽ cores-നാണ് Nginx/PM2-യ്ക്ക് പിന്നിൽ പല Node processes-ഉം ഉപയോഗിക്കുന്നത്.",
         thinkFirst: [
           {
             question: "ഒരു worker crash ആയാൽ ബാക്കിയുള്ളവ സുരക്ഷിതമായി തുടരണമോ?",
@@ -232,10 +247,14 @@ console.log("Safe max CPU workers:", POOL_SIZE);`,
           "കോഡ് ഓടിക്കാൻ OS ആ process-നുള്ളിൽ ഒരു main thread തുടങ്ങുന്നു.",
           "കൂടുതൽ threads ഉണ്ടാക്കിയാൽ അവ heap മെമ്മറിയും ഫയലുകളും പങ്കിടും, പക്ഷേ ഓരോന്നിനും സ്വന്തം stack ഉണ്ടാകും.",
           "OS scheduler ഓരോ ready thread-നും CPU core-ൽ ചെറിയ സമയം (time slice) നൽകുന്നു.",
-          "Thread മാറ്റുമ്പോൾ registers മാത്രം മാറ്റിയാൽ മതി; process മാറ്റുമ്പോൾ memory page table-ഉം മാറ്റണം (അത് സമയമെടുക്കും).",
-          "Child process തീരുമ്പോൾ parent അതിന്റെ exit status വായിക്കണം, അല്ലെങ്കിൽ അത് zombie process ആയി കിടക്കും.",
+          "Thread മാറ്റുമ്പോൾ registers മാത്രം മാറ്റിയാൽ മതി; process മാറ്റുമ്പോൾ memory page table-ഉം മാറ്റണം — എത്ര process/thread വേണമെന്ന് നിങ്ങളും framework-ഉം തീരുമാനിക്കും, OS മതിലുകൾ പണിത് CPU സമയം പങ്കുവെയ്ക്കുകയും child തീർന്നാൽ വൃത്തിയാക്കുകയും ചെയ്യും.",
         ],
         wordsToKnow: [
+          {
+            term: "Processor (CPU) vs Process",
+            plain:
+              "Processor എന്നാൽ ഫിസിക്കൽ ചിപ്പ് (Intel/Apple M-chip). Process എന്നാൽ മെമ്മറിയിൽ ഓടുന്ന ആപ്പ്.",
+          },
           { term: "Process", plain: "സ്വന്തമായി വേർതിരിച്ച മെമ്മറി പെട്ടിയുള്ള ഒരു പ്രോഗ്രാം." },
           { term: "Thread", plain: "ഒരു process-നുള്ളിൽ മെമ്മറി പങ്കിട്ട് ജോലി ചെയ്യുന്ന ചെറിയ worker." },
           { term: "Context switch", plain: "ഒരു worker-നെ നിർത്തി മറ്റൊന്നിനെ CPU-ൽ കയറ്റുന്നത്." },
@@ -255,10 +274,15 @@ console.log("Safe max CPU workers:", POOL_SIZE);`,
         commonTrap:
           "വേഗം കൂട്ടാൻ ആയിരക്കണക്കിന് OS threads ഉണ്ടാക്കുന്നത് — ഓരോന്നിനും RAM നഷ്ടപ്പെടുകയും context switching കാരണം സിസ്റ്റം മന്ദഗതിയിലാകുകയും ചെയ്യും.",
         edgeCases: [
-          "fork + copy-on-write: ആദ്യം ചെലവ് കുറവായി തോന്നുമെങ്കിലും, child കൂടുതൽ pages എഴുതുമ്പോൾ RAM പെട്ടെന്ന് ഇരട്ടിയാകും.",
-          "Thread-per-request: 10,000 threads ഉണ്ടാക്കിയാൽ GB കണക്കിന് stack മെമ്മറി നഷ്ടപ്പെടും.",
-          "Context-switch thrashing: 4 core-ൽ 500 CPU-busy threads ഓടിയാൽ CPU cache ഇടയ്ക്കിടെ നഷ്ടമാകും.",
-          "Zombie vs orphan: parent exit status വായിക്കാതിരുന്നാൽ zombie; parent ആദ്യം മരിച്ചാൽ child orphan ആയി PID 1 ഏറ്റെടുക്കും.",
+          "അധികം threads ഉണ്ടാക്കുന്നത് (thread-per-request): 10,000 ഓർഡറുകൾക്ക് 10,000 ഷെഫുമാരെ വിളിക്കുന്നത് പോലെ — അടുക്കള നിറഞ്ഞ് സ്ഥലം തികയാതാകും. ഓരോ thread-ഉം സ്വന്തം stack RAM ഉപയോഗിക്കുന്നതിനാൽ 10,000 threads GB കണക്കിന് മെമ്മറി തിന്നും. പരിഹാരം: കാത്തിരിക്കേണ്ട ജോലിക്ക് async I/O (event loop), അല്ലെങ്കിൽ ചെറിയ reusable thread pool.",
+          "കുറഞ്ഞ cores-ൽ കൂടുതൽ ഭാരമുള്ള ജോലികൾ (thrashing): 4 ഷെഫുമാർ (4 CPU cores) 500 ഭാരമുള്ള ഭക്ഷണങ്ങൾ ഓരോ സെക്കൻഡിലും പാത്രം മാറ്റിമാറ്റി ഉണ്ടാക്കുന്നത് പോലെയാണ്. പാചകത്തേക്കാൾ സമയം പാത്രം മാറ്റാൻ പോകും, CPU cache-ഉം മറന്നുപോകും. പരിഹാരം: CPU-heavy ജോലികൾക്ക് os.cpus().length അനുസരിച്ച് worker pool വയ്ക്കുക.",
+          "OS & CPU വ്യത്യാസങ്ങൾ (macOS / Windows / Linux · Intel / AMD / Apple Silicon): അടിസ്ഥാന ആശയം എല്ലായിടത്തും ഒന്നാണ്. Linux-ൽ process (fork) ഉണ്ടാക്കാൻ ചെലവ് കുറവാണ്, Windows പണ്ടുതൊട്ടേ threads-നെയാണ് കൂടുതലായി ആശ്രയിച്ചത്. Chip അനുസരിച്ച് cores മാറും — അതിനാൽ os.cpus().length ഉപയോഗിച്ച് pool size തീരുമാനിക്കുക.",
+          "അപരിമിതമായ processes അല്ലെങ്കിൽ threads ഉണ്ടാക്കാമോ? ഇല്ല — ഓരോ OS thread-ഉം ~1–8 MB stack RAM എടുക്കുന്നതിനാൽ OOM ക്രാഷ് വരും, കൂടാതെ OS സുരക്ഷാ പരിധികൾ (ulimit / pid_max) ഒരു ആപ്പ് മുഴുവൻ സിസ്റ്റവും തിന്നുന്നത് തടയും. പരിഹാരം: worker pool-ന് പരിധി വയ്ക്കുക, കാത്തിരിക്കുന്ന ജോലികൾക്ക് async I/O ഉപയോഗിക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "Hardware threads vs software threads: ചിപ്പിലെ hardware threads-നെ (Intel i7/i9 '8 cores / 16 threads', Apple Silicon P+E cores) നിങ്ങളുടെ കോഡ് ഉണ്ടാക്കുന്ന software threads-മായി തെറ്റിദ്ധരിക്കരുത്. os.cpus().length നൽകുന്നത് ചിപ്പിന്റെ logical എണ്ണമാണ് — CPU-heavy ജോലികൾ അതിനനുസരിച്ചും, കാത്തിരിക്കുന്ന ജോലികൾ async I/O അല്ലെങ്കിൽ ചെറിയ goroutines (~2 KB) വഴിയും ചെയ്യുക.",
+          "വലിയ process ക്ലോൺ ചെയ്യുന്നത് (fork + copy-on-write): ഒരു process സ്വന്തം പകർപ്പ് (fork) ഉണ്ടാക്കുമ്പോൾ ആദ്യം parent-ഉം child-ഉം ഒരേ memory pages പങ്കിടും. ഏതെങ്കിലും ഒരെണ്ണം മാറ്റം വരുത്തുമ്പോഴാണ് OS ആ ഭാഗം കോപ്പി ചെയ്യുന്നത്. കൂടുതൽ മാറ്റങ്ങൾ വന്നാൽ physical RAM പെട്ടെന്ന് ഇരട്ടിയാകും (Redis background-save സമയത്ത് കാണുന്ന പ്രശ്നം).",
+          "തീർന്ന child process വൃത്തിയാക്കാത്തത് (zombie vs orphan): ഒരു child process തീരുമ്പോൾ parent wait() വഴി ഫലം വായിക്കുന്നത് വരെ OS ഒരു ചെറിയ PID slot സൂക്ഷിക്കും. Parent അത് മറന്നാൽ child ഒരു zombie process ആയി കുടുങ്ങും. Parent ആദ്യം മരിച്ചാൽ child ഒരു orphan process ആയി PID 1 ഏറ്റെടുത്ത് വൃത്തിയാക്കും.",
         ],
         interview: {
           howItIsAsked: [
@@ -277,6 +301,11 @@ console.log("Safe max CPU workers:", POOL_SIZE);`,
               question: "Threads ഉള്ളപ്പോൾ എപ്പോഴാണ് processes തന്നെ തിരഞ്ഞെടുക്കുക?",
               sampleAnswer:
                 "ഒരു crash അല്ലെങ്കിൽ bug മറ്റു ഭാഗങ്ങളെ ബാധിക്കരുത് എന്നുണ്ടെങ്കിൽ processes ആണ് നല്ലത് — ഉദാഹരണത്തിന് browser tabs അല്ലെങ്കിൽ microservices.",
+            },
+            {
+              question: "4-core container-ൽ Node.js API ഓടിക്കുമ്പോൾ 4 cores-ഉം എങ്ങനെ ഉപയോഗിക്കും?",
+              sampleAnswer:
+                "ഒരു Node process-ൽ JS ഒറ്റ thread-ലാണ് ഓടുന്നത്. അതിനാൽ load balancer അല്ലെങ്കിൽ PM2 cluster വഴി 4 Node processes ഓടിക്കുകയും, അപൂർവ്വമായ CPU-heavy ജോലികൾക്ക് മാത്രം worker_threads ഉപയോഗിക്കുകയും ചെയ്യും.",
             },
           ],
         },
@@ -352,84 +381,97 @@ console.log("Safe max CPU workers:", POOL_SIZE);`,
     },
   },
   visual: {
-    kind: "compare",
-    title: "Crash & switching cost: 4 Processes vs 4 Threads",
-    goal: "Compare memory isolation, startup cost, and what happens if worker #2 crashes.",
-    leftLabel: "4 Separate Processes",
-    rightLabel: "4 Threads (1 Process)",
+    kind: "story",
+    title: "Process vs Thread in 35 seconds",
+    goal: "Watch what a process and a thread actually are, how Chrome uses both, what crashes, and which one real apps pick.",
+    durationSeconds: 35,
     steps: [
       {
-        badge: "1 · Start",
-        caption: "Processes each get private memory. Threads share one heap inside one process.",
-        left: {
-          title: "4 private memory boxes",
-          detail: "OS sets up 4 page tables",
-          metric: "Higher RAM · Strong isolation",
-          progress: 65,
-          tone: "primary",
-        },
-        right: {
-          title: "1 shared memory box",
-          detail: "4 tiny stacks share 1 heap",
-          metric: "Lower RAM · Shared state",
-          progress: 30,
-          tone: "ok",
-        },
+        sceneId: "process-vs-thread-intro",
+        label: "1 · Process",
+        badge: "00–05s · What is a Process?",
+        caption:
+          "A process is the whole container for your running app. Both its private memory (Heap) AND its first worker — called the main thread (T1) — live INSIDE this box. Every process starts with at least 1 thread.",
+        mlCaption:
+          "ഒരു ആപ്പ് ഓടുമ്പോൾ അതിന്റെ മുഴുവൻ പെട്ടിയാണ് Process. ആപ്പിന്റെ സ്വകാര്യ മെമ്മറിയും (Heap) അതിലെ ആദ്യ worker ആയ main thread (T1)-ഉം ഈ Process പെട്ടിക്കുള്ളിലാണ് ഉള്ളത്. എല്ലാ process-നും തുടക്കത്തിൽ ഒരു thread എങ്കിലും ഉണ്ടാകും.",
+        durationMs: 5000,
       },
       {
-        badge: "2 · Switch",
+        sceneId: "process-vs-thread-workers",
+        label: "2 · Threads",
+        badge: "05–10s · What is a Thread?",
         caption:
-          "Switching processes swaps the memory map (flushing TLB cache). Switching threads keeps the same map.",
-        left: {
-          title: "Heavy context switch",
-          detail: "Save registers + swap page table",
-          metric: "Slower switch",
-          progress: 78,
-          tone: "warn",
-        },
-        right: {
-          title: "Light context switch",
-          detail: "Save registers · keep heap map",
-          metric: "Faster switch",
-          progress: 35,
-          tone: "ok",
-        },
+          "When you add T2 and T3, they are NOT inside T1 — all 3 (T1, T2, T3) stand side by side as siblings inside the SAME Process box. All 3 share the same Heap table, while each keeps its own tiny stack.",
+        mlCaption:
+          "പുതിയ threads (T2, T3) ഉണ്ടാക്കുമ്പോൾ അവ main thread (T1)-നുള്ളിലല്ല വരുന്നത്. T1, T2, T3 എന്നീ മൂന്നും ഒരേ Process പെട്ടിക്കുള്ളിൽ സഹോദരങ്ങളെപ്പോലെ (siblings) അടുത്തടുത്ത് നിൽക്കും. മൂന്നും ഒരേ Heap പങ്കിടും, എന്നാൽ ഓരോന്നിനും സ്വന്തം ചെറിയ stack ഉണ്ടാകും.",
+        durationMs: 5000,
+      },
+      {
+        sceneId: "process-vs-thread-sharing",
+        label: "3 · Speed",
+        badge: "10–15s · How they share data",
+        caption:
+          "Threads pass data almost instantly across the shared table. Separate processes must pack data and send it slowly through an OS pipe (IPC) between rooms.",
+        mlCaption:
+          "Threads ഒരേ മേശയിലൂടെ വിവരങ്ങൾ വളരെ വേഗം കൈമാറുന്നു. എന്നാൽ വേർതിരിച്ച Processes-ന് OS pipe (IPC) വഴി ഡാറ്റ അയക്കേണ്ടതിനാൽ സമയം കൂടുതൽ എടുക്കും.",
+        durationMs: 5000,
+      },
+      {
+        sceneId: "process-vs-thread-crash",
+        label: "4 · Crash",
+        badge: "15–20s · Crash test",
+        caption:
+          "If Process P2 crashes, P1 and P3 stay safe and alive — only P2 restarts. If Thread T2 crashes inside 1 shared room, the whole process dies and stops T1 and T3 too.",
+        mlCaption:
+          "Process P2 crash ആയാൽ P1 ഉം P3 ഉം സുരക്ഷിതമായി തുടരും — P2 മാത്രം restart ചെയ്യും. എന്നാൽ ഒരു Process-ലെ Thread T2 crash ആയാൽ ആ മുറി മുഴുവൻ നിലയ്ക്കുകയും T1, T3 എന്നിവയും നിൽക്കുകയും ചെയ്യും.",
+        durationMs: 5000,
         predict: {
-          prompt:
-            "Suppose Worker #2 throws an unhandled fatal crash (segfault). Which setup keeps Workers #1, #3, and #4 running?",
+          prompt: "If worker #2 crashes hard, which setup keeps workers #1 and #3 alive?",
           options: [
             {
-              label: "4 Separate Processes",
+              label: "3 Separate Processes",
               isCorrect: true,
               feedback:
-                "Yes! Only process #2 exits; processes #1, #3, and #4 keep running untouched.",
+                "Right! Private rooms isolate crashes — only P2 goes down while P1 and P3 keep running.",
             },
             {
-              label: "4 Threads in 1 Process",
+              label: "3 Threads in 1 Process",
               isCorrect: false,
               feedback:
-                "A fatal crash in one thread kills the entire parent process — all 4 workers die together.",
+                "Because threads share one room, a fatal crash in one thread shuts down the whole process.",
             },
           ],
         },
       },
       {
-        badge: "3 · Crash",
-        caption: "Process #2 dies alone. Thread #2 takes the whole process down with it.",
-        left: {
-          title: "3 workers stay alive",
-          detail: "Only box #2 restarts",
-          metric: "Isolated failure",
-          progress: 100,
-          tone: "ok",
-        },
-        right: {
-          title: "All 4 workers stop",
-          detail: "Shared process crashes together",
-          metric: "Full restart needed",
-          progress: 100,
-          tone: "bad",
-        },
+        sceneId: "process-vs-thread-race",
+        label: "5 · Risk",
+        badge: "20–25s · The shared-memory catch",
+        caption:
+          "Shared memory is fast, but if T1 and T2 both withdraw $10 from $100 at the exact same moment, one update can be lost. Fix: drop a lock so one updates at a time.",
+        mlCaption:
+          "മെമ്മറി പങ്കിടുന്നത് വേഗമുള്ളതാണെങ്കിലും, T1 ഉം T2 ഉം ഒരേ സമയം $100-ൽ നിന്ന് $10 എടുത്താൽ ഒരു update നഷ്ടപ്പെട്ടേക്കാം. പരിഹാരം: ഒരു Lock ഉപയോഗിച്ച് ഒരാൾ വീതം മാറ്റം വരുത്തുക.",
+        durationMs: 5000,
+      },
+      {
+        sceneId: "process-vs-thread-chrome",
+        label: "6 · Chrome",
+        badge: "25–30s · Real app: How Chrome uses BOTH",
+        caption:
+          "Chrome uses both at once! Different tabs (YouTube vs Bank) are separate Processes with locked walls for safety. Inside ONE tab, Main (JS/clicks), Audio, and Paint are sibling Threads sharing that tab's memory for smoothness.",
+        mlCaption:
+          "Chrome രണ്ടും ഒരുമിച്ച് ഉപയോഗിക്കുന്നു! വ്യത്യസ്ത ടാബുകൾ (YouTube vs Bank) സുരക്ഷയ്ക്കായി വേർതിരിച്ച Processes ആണ്. എന്നാൽ ഒരേ ടാബിനുള്ളിൽ Main (JS/clicks), Audio, Paint എന്നിവ ആ ടാബിന്റെ മെമ്മറി പങ്കിടുന്ന sibling Threads ആണ്.",
+        durationMs: 5000,
+      },
+      {
+        sceneId: "process-vs-thread-usecases",
+        label: "7 · Use cases",
+        badge: "30–35s · Which one to pick?",
+        caption:
+          "Pick Processes for safety (Chrome tabs, Nginx workers). Pick Threads for fast shared data (games, video, UI animation). Pick an Event Loop when mostly waiting on DB/APIs (Node.js).",
+        mlCaption:
+          "സുരക്ഷയും crash isolation ഉം വേണമെങ്കിൽ Processes (Chrome tabs, Nginx). വലിയ ഡാറ്റ വേഗം പങ്കിടാൻ Threads (Games, Video, UI). DB/API കാത്തിരിപ്പിന് Event Loop (Node.js).",
+        durationMs: 5000,
       },
     ],
   },
@@ -451,9 +493,9 @@ const MEMORY_STACK_HEAP_CARD: StudyCard = {
     "Thinking a garbage collector makes memory leaks impossible — keeping a reference in a global Map, cache, or forgotten event listener stops GC from ever freeing that memory.",
   guide: {
     whatIsIt:
-      "Inside a running program, the stack stores active function calls and tiny local variables in strict last-in, first-out order. The heap holds dynamic objects, arrays, and closures that outlive one function call. Virtual memory lets the OS pretend every process owns huge continuous RAM while actually mapping 4 KB chunks (pages) to real RAM or disk swap.",
+      "Inside every process box, memory is split into two distinct sibling zones — neither lives inside the other. Each thread gets its own tiny Stack (fast last-in, first-out scratchpad for active function calls and small local variables). All sibling threads share one larger Heap warehouse for objects, arrays, and closures that outlive a single call. Behind both sits virtual memory: the OS gives every process a private fake address map of 4 KB pages backed on demand by real physical RAM (or slower disk swap).",
     whyItMatters:
-      "In production, memory bugs show up as sudden crashes (OOM killer), crawling latency (swap storm when pages spill to disk), or mystery p99 spikes (stop-the-world GC pauses). Knowing stack vs heap vs paging tells you where to look immediately.",
+      "In production, memory bugs show up as instant crashes (OOM killer firing exit code 137), crawling latency (a swap storm when pages spill onto SSD), or sudden p99 pauses (stop-the-world GC cleanups). Knowing stack vs heap vs paging tells you where to look in seconds.",
     thinkFirst: [
       {
         question: "Did the app crash instantly with StackOverflow / Maximum call stack exceeded?",
@@ -473,26 +515,26 @@ const MEMORY_STACK_HEAP_CARD: StudyCard = {
       },
     ],
     howItWorks: [
-      "Calling a function pushes a frame (locals + return address) onto the fast, fixed-size stack.",
+      "Calling a function pushes a small frame (locals + return address) onto that thread's fixed-size stack (LIFO).",
       "Returning pops that frame instantly — zero garbage collection needed.",
-      "Creating objects allocates space on the heap; the OS maps virtual 4 KB pages to physical RAM only when touched.",
-      "In managed runtimes (Node/V8, Java), the garbage collector traces reachable objects from roots (globals, active stack).",
-      "Unreachable heap objects get reclaimed — sometimes causing brief pauses when old-generation memory fills up.",
-      "If physical RAM runs out across all processes, Linux swaps pages to disk or invokes the OOM killer.",
+      "Creating objects allocates space on the shared heap; the OS maps virtual 4 KB pages to physical RAM only when touched.",
+      "In managed runtimes (Node/V8, Java), the garbage collector traces reachable objects from GC roots (globals, active stacks, timers).",
+      "Unreachable heap objects get reclaimed — sometimes causing brief stop-the-world pauses when old-generation memory fills up.",
+      "If physical RAM runs out across all processes, Linux swaps cold pages to disk or fires the OOM killer (SIGKILL / exit code 137) — your code controls recursion depth and live references, the runtime manages GC, and the OS enforces virtual-memory and cgroup/OOM limits.",
     ],
     wordsToKnow: [
       {
         term: "Stack",
-        plain: "Fast, small scratchpad for active function calls (last-in, first-out).",
+        plain: "Fast, small scratchpad per thread for active function calls (LIFO).",
       },
       {
         term: "Heap",
-        plain: "Larger pool for objects and arrays that live across function calls.",
+        plain: "Larger shared pool for objects and arrays that outlive one function call.",
       },
       { term: "Virtual memory", plain: "Each process's private fake map of memory addresses." },
       {
         term: "RSS (Resident Set Size)",
-        plain: "How much real physical RAM your process is actually occupying.",
+        plain: "How much real physical RAM your process is actually occupying right now.",
       },
       {
         term: "Paging / Swap",
@@ -505,13 +547,17 @@ const MEMORY_STACK_HEAP_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Sizing Docker container memory limits for Node/Java services, diagnosing heap leaks in Chrome DevTools, and tuning V8 max-old-space-size to avoid sudden OOM restarts.",
+      "Real example — Node.js & Chrome RAM and leaks: Inside one Node.js API process (or one Chrome tab), tiny local variables sit on the Stack and vanish the instant a function returns. JSON responses and user objects live inside V8's managed Heap (heapUsed), while raw uploaded images and TCP packets sit outside heapUsed as external buffers — yet ALL of them together add up to real physical RAM (RSS). In Chrome DevTools (Memory tab), developers take two heap snapshots before and after repeating a click to catch a forgotten event listener or global Map still pinned to GC roots. In Docker or Kubernetes, you size the container limit against RSS (not heapUsed alone) and cap Node's max-old-space-size below that limit so a traffic spike never triggers exit code 137.",
     edgeCases: [
-      "Stack overflow: recursive functions without a tight base case (or huge depth like DFS on a 100k chain) blow the fixed call stack.",
-      "GC memory leak: forgotten event listeners, setInterval closures, or unbounded in-memory caches stay reachable forever.",
-      "Swap storm (page-fault thrashing): allocating past physical RAM makes the OS constantly swap pages to disk — turning 100 ns reads into millisecond stalls.",
-      "Linux OOM killer: containers killed with exit code 137 when RSS exceeds the cgroup memory limit.",
-      "Stop-the-world GC pauses: big old-generation cleanups pause your app briefly, creating sharp p99 tail latency spikes.",
+      "Stack overflow (sticky-note tower topples): Picture stacking sticky notes to the ceiling until the whole pile falls over. In code, infinite recursion (or DFS on a 100,000-node chain) pushes too many call frames onto the tiny fixed call stack and crashes instantly with Maximum call stack size exceeded. Fix: add a tight base case, or rewrite deep recursion as a loop with your own array stack.",
+      "Memory leak despite GC (hoarding boxes you never let go): Picture a janitor who throws away only boxes with zero key tags attached — if you clip every box to your keyring, nothing ever leaves. In code, an unbounded global Map cache, a forgotten setInterval, or an unremoved event listener keeps objects reachable from GC roots so RAM climbs forever until crash. Fix: cap caches (max entries / LRU), clear timers, and remove listeners when done.",
+      "Swap storm (working from a warehouse across town): Picture running out of desk space and walking across town to fetch every single sheet of paper. In code, allocating past physical RAM makes the OS constantly swap 4 KB pages between RAM and SSD, turning ~100 ns reads into millisecond stalls while CPU looks calm. Fix: keep active working data comfortably inside real RAM and alert on swap activity.",
+      "Virtual memory vs real RSS (stadium map vs seated guests): Picture printing a 10,000-seat stadium blueprint when only 200 guests actually sit down. In code, virtual memory looks huge in monitoring charts, while RSS is the real physical RAM actually used (including external buffers, code, and stacks — not just heapUsed). Fix: alert and set container limits based on RSS, never virtual size alone.",
+    ],
+    seniorEdgeCases: [
+      "Stop-the-world GC pauses (pausing the shop to mop): Most objects die young (young generation, cleaned in tiny fast sweeps). Survivors move to the old generation — and when that fills up, the runtime may briefly freeze app threads (stop-the-world) to trace and reclaim memory, causing sudden p99 latency spikes. Fix: avoid allocating huge temporary objects on hot paths, stream large files instead of loading them whole, and track GC pause duration.",
+      "Linux OOM killer & Docker exit code 137: When a container's RSS hits its Linux cgroup memory limit, the kernel pulls the emergency brake and sends SIGKILL (exit code 137 = 128 + 9) to save the host machine. Fix: leave RSS headroom for native buffers and set max-old-space-size slightly below the container limit (for example, ~75% in Node.js).",
+      "Heap fragmentation (scattered empty gaps): Even when total free memory looks healthy, long-running native allocators can chop free RAM into tiny scattered holes so a big contiguous request fails or spikes RSS. Modern compacting GCs slide live objects together to close gaps — trading a tiny bit of CPU copy time for smoother memory usage.",
     ],
     codeExample: {
       language: "js",
@@ -542,10 +588,10 @@ function saveUser(id, profile) {
 boundedCache.set(id, profile);`,
       options: [
         {
-          label: "console.log(oldestKey);",
+          label: "boundedCache.has(oldestKey);",
           isCorrect: false,
           feedback:
-            "Logging does not remove the reference — the Map still grows forever until OOM.",
+            "Checking the key does not remove the reference — the Map still grows forever until OOM.",
         },
         {
           label: "const temp = oldestKey;",
@@ -577,7 +623,11 @@ boundedCache.set(id, profile);`,
       },
       {
         scenario: "Your laptop freezes and disk LED blinks nonstop after opening 80 browser tabs.",
-        choices: ["DNS failure", "Stack overflow", "Page-fault thrashing (swap)"],
+        choices: [
+          "Heap fragmentation",
+          "Memory leak (retained Map)",
+          "Page-fault thrashing (swap)",
+        ],
         answer: "Page-fault thrashing (swap)",
         why: "Working set exceeds physical RAM, so the OS spends all its time paging memory to and from disk.",
       },
@@ -599,6 +649,12 @@ boundedCache.set(id, profile);`,
           question: "Why does virtual memory matter for backend engineers?",
           sampleAnswer:
             "Every process sees its own protected virtual address space mapped onto 4 KB pages. That gives isolation and lets you allocate lazily, but real performance depends on RSS fitting in physical RAM — once pages spill to disk swap, latency drops off a cliff, or the Linux OOM killer terminates the process.",
+        },
+        {
+          question:
+            "Your Node.js container gets killed with exit code 137 even though V8 heapUsed looks normal. What do you check first?",
+          sampleAnswer:
+            "Exit code 137 means Linux sent SIGKILL for hitting the cgroup RAM cap. Because heapUsed only measures JS objects, I inspect total RSS alongside external buffers like Buffers, sharp image memory, native addons, and worker threads — plus ensure --max-old-space-size leaves headroom below the container limit.",
         },
       ],
     },
@@ -630,13 +686,13 @@ boundedCache.set(id, profile);`,
         oneLiner:
           "ഓരോ process-നും virtual memory എന്നൊരു വ്യാജ മെമ്മറി മാപ്പ് ഉണ്ട്. വേഗതയുള്ള stack function call-കൾക്കും, വലിപ്പമുള്ള heap objects-നും ഉപയോഗിക്കുന്നു.",
         whatIsIt:
-          "ഒരു function ഓടുമ്പോഴുള്ള ചെറിയ local variables stack-ൽ സൂക്ഷിക്കുന്നു. കൂടുതൽ നേരം നിലനിൽക്കേണ്ട objects heap-ൽ സൂക്ഷിക്കുന്നു. Virtual memory വഴി OS ഓരോ process-നും സുരക്ഷിതമായി RAM 4 KB pages ആയി വീതിച്ചു നൽകുന്നു.",
+          "ഓരോ process പെട്ടിക്കുള്ളിലും മെമ്മറി രണ്ട് സഹോദര ഭാഗങ്ങളായി (siblings) തിരിച്ചിട്ടുണ്ട് — ഒന്ന് മറ്റൊന്നിനുള്ളിലല്ല. ഓരോ thread-നും സ്വന്തമായി ചെറിയ Stack ഉണ്ട് (active function calls-ഉം ചെറിയ local variables-ഉം വേഗത്തിൽ LIFO ക്രമത്തിൽ സൂക്ഷിക്കാൻ). എല്ലാ threads-ഉം പങ്കിടുന്ന വലിയ Heap warehouse-ലാണ് objects-ഉം arrays-ഉം വെക്കുന്നത്. ഇവയ്ക്കെല്ലാം പിന്നിൽ virtual memory വഴി OS ഓരോ process-നും സ്വകാര്യ 4 KB pages മാപ്പ് നൽകി യഥാർത്ഥ RAM (അല്ലെങ്കിൽ swap) നൽകുന്നു.",
         whyItMatters:
-          "Production-ൽ മെമ്മറി പിഴവുകൾ OOM crash, swap കാരണം കടുത്ത വേഗതക്കുറവ്, അല്ലെങ്കിൽ GC pause മൂലമുള്ള p99 spike ആയിട്ടാണ് വരുന്നത്.",
+          "Production-ൽ മെമ്മറി പിഴവുകൾ OOM crash (exit code 137), swap കാരണം കടുത്ത വേഗതക്കുറവ്, അല്ലെങ്കിൽ stop-the-world GC pause മൂലമുള്ള p99 spike ആയിട്ടാണ് വരുന്നത്. Stack, heap, paging മനസ്സിലാക്കിയാൽ പ്രശ്നം ഉടൻ പിടികിട്ടും.",
         analogy:
           "Stack എന്നാൽ മുകളിൽ നിന്ന് മാത്രം എടുക്കുകയും വെക്കുകയും ചെയ്യുന്ന ഒരു sticky-note പാഡ് പോലെയാണ്. Heap എന്നാൽ ആവശ്യമുള്ള വലിപ്പത്തിൽ സ്ഥലം കിട്ടുന്ന ഒരു store room പോലെയാണ് — ആരും ഉപയോഗിക്കാത്ത സാധനങ്ങൾ GC വൃത്തിയാക്കും.",
         realWorldUse:
-          "Docker container RAM limit നിശ്ചയിക്കൽ, Chrome DevTools-ൽ memory leak കണ്ടെത്തൽ, V8 heap limit tuning.",
+          "യഥാർത്ഥ ഉദാഹരണം — Node.js & Chrome RAM ഉം leaks-ഉം: ഒരു Node.js API process-ൽ (അല്ലെങ്കിൽ Chrome ടാബിൽ) ചെറിയ local variables Stack-ൽ ഇരിക്കും, function return ആകുമ്പോൾ ഉടൻ അപ്രത്യക്ഷമാകും. JSON/user objects V8-ന്റെ Heap-ൽ (heapUsed) ഇരിക്കും, അപ്‌ലോഡ് ചെയ്ത images-ഉം network bytes-ഉം അതിന് പുറത്ത് external buffers ആയി ഇരിക്കും — ഇവയെല്ലാം ചേർന്നതാണ് യഥാർത്ഥ physical RAM ആയ RSS. Chrome DevTools-ൽ രണ്ട് heap snapshots എടുത്ത് താരതമ്യം ചെയ്താൽ GC roots-ൽ കുടുങ്ങിയ listener അല്ലെങ്കിൽ global Map വേഗം കണ്ടെത്താം. Docker/Kubernetes-ൽ limit നിശ്ചയിക്കുന്നത് heapUsed നോക്കിയല്ല, RSS നോക്കി വേണം (Node-ൽ max-old-space-size അതിലും താഴെ വെക്കുക).",
         thinkFirst: [
           {
             question: "Maximum call stack exceeded എന്നാണോ crash ആയത്?",
@@ -656,15 +712,15 @@ boundedCache.set(id, profile);`,
           },
         ],
         howItWorks: [
-          "Function വിളിക്കുമ്പോൾ അതിന്റെ frame വേഗത്തിൽ stack-ലേക്ക് കയറും.",
-          "Return ചെയ്യുമ്പോൾ ആ frame ഉടൻ ഒഴിയും — GC വേണ്ട.",
-          "Object ഉണ്ടാക്കുമ്പോൾ heap-ൽ സ്ഥലം കൊടുക്കും; ഉപയോഗിക്കുമ്പോൾ മാത്രമേ OS യഥാർത്ഥ RAM നൽകൂ.",
-          "Node/Java പോലുള്ള runtimes-ൽ GC ഉപയോഗത്തിലില്ലാത്ത heap objects കണ്ടെത്തും.",
-          "വേണ്ടാത്ത objects വൃത്തിയാക്കുമ്പോൾ ചിലപ്പോൾ ചെറിയ pause ഉണ്ടാകാം.",
-          "RAM മുഴുവൻ തീർന്നാൽ Linux swap ഉപയോഗിക്കുകയോ OOM killer വഴി വലിയ process നിർത്തുകയോ ചെയ്യും.",
+          "Function വിളിക്കുമ്പോൾ അതിന്റെ ചെറിയ frame വേഗത്തിൽ ആ thread-ന്റെ stack-ലേക്ക് കയറും (LIFO).",
+          "Return ചെയ്യുമ്പോൾ ആ frame ഉടൻ ഒഴിയും — GC ആവശ്യമില്ല.",
+          "Object ഉണ്ടാക്കുമ്പോൾ shared heap-ൽ സ്ഥലം കൊടുക്കും; ഉപയോഗിക്കുമ്പോൾ മാത്രമേ OS യഥാർത്ഥ RAM നൽകൂ.",
+          "Node/Java പോലുള്ള runtimes-ൽ GC roots (globals, stacks, timers) വഴി ഉപയോഗത്തിലുള്ള objects GC കണ്ടെത്തും.",
+          "വേണ്ടാത്ത objects വൃത്തിയാക്കുമ്പോൾ ചിലപ്പോൾ ചെറിയ stop-the-world pause ഉണ്ടാകാം.",
+          "RAM മുഴുവൻ തീർന്നാൽ Linux swap ഉപയോഗിക്കുകയോ OOM killer (SIGKILL / exit code 137) വഴി process നിർത്തുകയോ ചെയ്യും — references നിങ്ങളുടെ കോഡും, GC runtime-ഉം, cgroup/OOM പരിധികൾ OS-ഉം നിയന്ത്രിക്കുന്നു.",
         ],
         wordsToKnow: [
-          { term: "Stack", plain: "Function call-കൾ സൂക്ഷിക്കുന്ന വേഗമുള്ള ചെറിയ സ്ഥലം." },
+          { term: "Stack", plain: "Function call-കൾ സൂക്ഷിക്കുന്ന വേഗമുള്ള ചെറിയ സ്ഥലം (LIFO)." },
           { term: "Heap", plain: "വലിയ objects-ഉം arrays-ഉം സൂക്ഷിക്കുന്ന തുറന്ന മെമ്മറി." },
           { term: "Virtual memory", plain: "ഓരോ process-നും OS നൽകുന്ന സ്വകാര്യ മെമ്മറി മാപ്പ്." },
           { term: "RSS", plain: "Process യഥാർത്ഥത്തിൽ ഉപയോഗിക്കുന്ന physical RAM അളവ്." },
@@ -677,11 +733,15 @@ boundedCache.set(id, profile);`,
         commonTrap:
           "GC ഉള്ളത് കൊണ്ട് memory leak ഉണ്ടാകില്ലെന്ന് കരുതുന്നത് — global Map അല്ലെങ്കിൽ forgotten listener ഉണ്ടെങ്കിൽ GC അത് കളയില്ല.",
         edgeCases: [
-          "Stack overflow: ആഴത്തിലുള്ള recursion stack നിറയ്ക്കും.",
-          "GC memory leak: മാറ്റാത്ത listeners അല്ലെങ്കിൽ unbounded cache.",
-          "Swap storm: RAM കവിഞ്ഞ് disk-ലേക്ക് പോകുമ്പോൾ വേഗത കുത്തനെ കുറയും.",
-          "OOM killer: Docker memory limit കവിഞ്ഞാൽ exit code 137.",
-          "GC pause: പഴയ objects വൃത്തിയാക്കുമ്പോൾ p99 latency കൂടും.",
+          "Stack overflow (sticky-note അടുക്ക് വീഴുന്നത്): മേൽക്കൂര വരെ sticky notes അടുക്കിയാൽ അത് തകർന്നു വീഴും. കോഡിൽ അനന്തമായ recursion (അല്ലെങ്കിൽ 100,000-node DFS) ചെറിയ stack നിറച്ച് Maximum call stack size exceeded എന്ന് crash ആക്കും. പരിഹാരം: ശരിയായ base case ഇടുക, അല്ലെങ്കിൽ loop + array stack ഉപയോഗിക്കുക.",
+          "GC ഉണ്ടായിട്ടും memory leak (വിടാത്ത പെട്ടികൾ): കീ-ടാഗ് ഇല്ലാത്ത പെട്ടികൾ മാത്രം കളയുന്ന ശുചീകരണക്കാരനെ ഓർക്കുക — എല്ലാം നിങ്ങളുടെ കീ-റിംഗിൽ തൂക്കിയാൽ ഒന്നും പോകില്ല. Global Map cache, നിർത്താത്ത setInterval, നീക്കാത്ത listener എന്നിവ GC roots-ൽ പിടിച്ച് RAM നിറയ്ക്കും. പരിഹാരം: cache-ന് max limit വെക്കുക, timer/listener വൃത്തിയാക്കുക.",
+          "Swap storm (നഗരത്തിനക്കരെ store room): മേശയിൽ സ്ഥലം തീർന്ന് ഓരോ പേപ്പറിനും ദൂരെ store room-ലേക്ക് നടക്കുന്നത് പോലെ. RAM കവിഞ്ഞാൽ OS 4 KB pages disk-ലേക്ക് swap ചെയ്യും; 100 ns വായന milliseconds ആയി മാറും. പരിഹാരം: working data യഥാർത്ഥ RAM-നുള്ളിൽ വെക്കുക, swap നിരീക്ഷിക്കുക.",
+          "Virtual memory vs RSS (സ്റ്റേഡിയം മാപ്പ് vs ഇരിക്കുന്നവർ): 10,000 സീറ്റുള്ള മാപ്പ് ഉണ്ടെങ്കിലും 200 പേരേ ഇരിക്കുന്നുള്ളൂ. Monitoring-ൽ virtual memory വലുതായി തോന്നും; യഥാർത്ഥ RAM ഉപയോഗം RSS ആണ് (buffers + code + stack എല്ലാം ചേർന്ന്). പരിഹാരം: container limits RSS നോക്കി നിശ്ചയിക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "Stop-the-world GC pauses (കട നിർത്തി തൂത്തുവാരുന്നത്): മിക്ക objects-ഉം വേഗം മരിക്കും (young generation, വേഗത്തിലുള്ള mini-sweep). ബാക്കിയുള്ളവ old generation-ലേക്ക് പോകും; അത് നിറയുമ്പോൾ GC ആപ്പിനെ കുറച്ചു നേരം നിർത്തി (stop-the-world) വൃത്തിയാക്കും — അതാണ് p99 spike ഉണ്ടാക്കുന്നത്. പരിഹാരം: വലിയ ഫയലുകൾ മുഴുവൻ RAM-ൽ എടുക്കാതെ stream ചെയ്യുക.",
+          "Linux OOM killer & Docker exit code 137: Container-ന്റെ RSS Linux cgroup പരിധി കടക്കുമ്പോൾ kernel SIGKILL (exit code 137 = 128 + 9) അയച്ച് process നിർത്തും. പരിഹാരം: Node-ൽ native buffers-ന് സ്ഥലം ബാക്കിവെച്ച് max-old-space-size container limit-നേക്കാൾ താഴെ (ഏകദേശം 75%) സെറ്റ് ചെയ്യുക.",
+          "Heap fragmentation (ചിതറിയ വിടവുകൾ): ആകെ ഒഴിഞ്ഞ മെമ്മറി ഉണ്ടെങ്കിലും ചെറിയ തുണ്ടുകളായി ചിതറിപ്പോയാൽ വലിയ ഒറ്റ allocation പരാജയപ്പെടാം. Modern compacting GC-കൾ objects അടുപ്പിച്ചു വെച്ച് വിടവുകൾ മാറ്റും (അല്പം CPU സമയമെടുക്കും).",
         ],
         interview: {
           howItIsAsked: [
@@ -701,6 +761,12 @@ boundedCache.set(id, profile);`,
               sampleAnswer:
                 "Virtual memory സുരക്ഷ നൽകുമെങ്കിലും വേഗത യഥാർത്ഥ RAM (RSS) അനുസരിച്ചിരിക്കും. RAM തീർന്ന് swap തുടങ്ങിയാൽ latency വളരെ കൂടും അല്ലെങ്കിൽ OOM killer process നിർത്തും.",
             },
+            {
+              question:
+                "V8 heapUsed സാധാരണമായിട്ടും container exit code 137-ൽ kill ആയാൽ എന്ത് പരിശോധിക്കും?",
+              sampleAnswer:
+                "Exit code 137 എന്നാൽ cgroup RAM പരിധി കടന്ന് Linux SIGKILL അയച്ചു എന്നാണ്. heapUsed JS objects മാത്രമേ കാണിക്കൂ — അതിനാൽ total RSS, external Buffers, native image memory, worker threads എന്നിവ പരിശോധിക്കും.",
+            },
           ],
         },
         fadedCode: {
@@ -719,9 +785,9 @@ boundedCache.set(id, profile);`,
               feedback: "പഴയ key മാറ്റുമ്പോൾ reference നഷ്ടമാകും, അങ്ങനെ GC ആ മെമ്മറി തിരികെ എടുക്കും.",
             },
             {
-              label: "console.log(oldestKey);",
+              label: "boundedCache.has(oldestKey);",
               isCorrect: false,
-              feedback: "Log ചെയ്യുന്നത് reference മാറ്റില്ല — Map വീണ്ടും വളരും.",
+              feedback: "Key ഉണ്ടോയെന്ന് നോക്കുന്നത് reference മാറ്റില്ല — Map വീണ്ടും വളരും.",
             },
             {
               label: "const temp = oldestKey;",
@@ -746,7 +812,11 @@ boundedCache.set(id, profile);`,
           },
           {
             scenario: "80 ടാബുകൾ തുറന്നപ്പോൾ ലാപ്ടോപ്പ് നിശ്ചലമായി disk LED തുടർച്ചയായി മിന്നി.",
-            choices: ["DNS failure", "Stack overflow", "Page-fault thrashing (swap)"],
+            choices: [
+              "Heap fragmentation",
+              "Memory leak (retained Map)",
+              "Page-fault thrashing (swap)",
+            ],
             answer: "Page-fault thrashing (swap)",
             why: "RAM തികയാതെ OS disk swap ചെയ്തതാണ് വേഗത കുറയാൻ കാരണം.",
           },
@@ -775,85 +845,78 @@ boundedCache.set(id, profile);`,
     },
   },
   visual: {
-    kind: "compare",
-    title: "Stack vs Heap inside a running process",
-    goal: "See how fast automatic stack cleanup compares to flexible heap allocation with GC.",
-    leftLabel: "Call Stack",
-    rightLabel: "Heap + Garbage Collector",
+    kind: "story",
+    title: "Stack, Heap & GC in 30 seconds",
+    goal: "See how a process splits memory into a fast Stack and flexible Heap, isolates apps with virtual pages, sweeps unreachable objects, and crashes on overflow vs leak.",
+    durationSeconds: 30,
     steps: [
       {
-        badge: "1 · Allocate",
+        sceneId: "memory-stack-heap-intro",
+        label: "1 · Stack & Heap",
+        badge: "00–06s · Inside 1 Process room",
         caption:
-          "Calling a function pushes locals on the stack instantly. Objects request space on the heap.",
-        left: {
-          title: "Push frame (x = 42)",
-          detail: "Moves one pointer down",
-          metric: "~1 ns · fixed size",
-          progress: 25,
-          tone: "ok",
-        },
-        right: {
-          title: "Allocate { user, items }",
-          detail: "Tracks size & live pointers",
-          metric: "Flexible size · lives longer",
-          progress: 50,
-          tone: "primary",
-        },
+          "Every process splits memory into two zones: a fast sticky-note Stack for active function calls (LIFO push/pop) and a flexible Heap warehouse for objects linked by pointers.",
+        mlCaption:
+          "ഓരോ process-ഉം മെമ്മറിയെ രണ്ടായി തിരിക്കുന്നു: function calls വേഗത്തിൽ push/pop ചെയ്യുന്ന sticky-note പോലുള്ള Stack-ഉം, pointer വഴി ബന്ധിപ്പിക്കുന്ന വലിയ objects വയ്ക്കുന്ന Heap-ഉം.",
+        durationMs: 6000,
         predict: {
           prompt:
-            "The function returns. Which memory area is freed instantly without running the garbage collector?",
+            "A function finishes and returns. Which memory area is cleared instantly without running the garbage collector?",
           options: [
+            {
+              label: "Call Stack",
+              isCorrect: true,
+              feedback:
+                "Yes! Returning simply pops the top sticky note off the Stack — zero GC work.",
+            },
             {
               label: "Heap",
               isCorrect: false,
               feedback:
-                "Heap objects stay alive until the GC proves nothing still references them.",
-            },
-            {
-              label: "Call Stack",
-              isCorrect: true,
-              feedback: "Yes! Returning simply moves the stack pointer back up — instant cleanup.",
+                "Heap objects survive after a function returns until GC confirms no pointer still reaches them.",
             },
           ],
         },
       },
       {
-        badge: "2 · Return",
+        sceneId: "memory-virtual-map",
+        label: "2 · Virtual map",
+        badge: "06–12s · Virtual memory & paging",
         caption:
-          "Stack pops immediately. Heap keeps objects alive if anything still references them.",
-        left: {
-          title: "Frame popped cleanly",
-          detail: "Zero leftover garbage",
-          metric: "0 GC work",
-          progress: 100,
-          tone: "ok",
-        },
-        right: {
-          title: "Check reachability",
-          detail: "Global Map keeps object pinned",
-          metric: "Freed only when unreferenced",
-          progress: 75,
-          tone: "warn",
-        },
+          "Both Process A and Process B think they own neat locker numbers 0..100. The OS Page Table maps those fake addresses to different real 4 KB RAM pages so apps stay completely isolated.",
+        mlCaption:
+          "Process A-യും B-യും തങ്ങൾക്ക് 0..100 എന്ന സ്വന്തം ലോക്കർ നമ്പറുകൾ ഉണ്ടെന്ന് കരുതുന്നു. OS Page Table ഈ വ്യാജ നമ്പറുകളെ യഥാർത്ഥ RAM-ലെ വേർതിരിച്ച 4 KB pages-ലേക്ക് മാറ്റുന്നതിനാൽ ആപ്പുകൾ പരസ്പരം സുരക്ഷിതമാണ്.",
+        durationMs: 6000,
       },
       {
-        badge: "3 · Overflow",
+        sceneId: "memory-gc-sweep",
+        label: "3 · GC sweep",
+        badge: "12–18s · Garbage collection",
         caption:
-          "Too many nested calls crash the stack. Unbounded references grow the heap until OOM.",
-        left: {
-          title: "StackOverflow error",
-          detail: "Infinite recursion hits limit",
-          metric: "Typical cap: ~1–8 MB",
-          progress: 100,
-          tone: "bad",
-        },
-        right: {
-          title: "GC pause or OOM kill",
-          detail: "Or disk swap slowdown",
-          metric: "Bound caches & listeners",
-          progress: 100,
-          tone: "bad",
-        },
+          "The garbage collector traces live pointers from Root (globals and active Stack). Reachable objects stay green; unreachable orphan objects get swept free automatically.",
+        mlCaption:
+          "Garbage collector Root-ൽ (globals, Stack) നിന്ന് pointers പിന്തുടരുന്നു. എത്തിച്ചേരാൻ കഴിയുന്ന objects പച്ചയായി നിലനിർത്തും; ആരും ഉപയോഗിക്കാത്ത orphan objects തനിയെ വൃത്തിയാക്കും.",
+        durationMs: 6000,
+      },
+      {
+        sceneId: "memory-overflow-vs-leak",
+        label: "4 · Crash vs Leak",
+        badge: "18–24s · Overflow vs OOM leak",
+        caption:
+          "Left: infinite recursion pushes too many sticky notes until Stack Overflow crashes fast. Right: forgotten global Maps or listeners stop GC from freeing objects, slowly filling Heap until OOM kill!",
+        mlCaption:
+          "ഇടത്ത്: അനന്തമായ recursion Stack നിറച്ച് Stack Overflow ക്രാഷ് ഉണ്ടാക്കുന്നു. വലത്ത്: delete ചെയ്യാൻ മറന്ന global Map അല്ലെങ്കിൽ listener കാരണം GC-ക്ക് മെമ്മറി കളയാൻ കഴിയില്ല, ഒടുവിൽ OOM ക്രാഷ് സംഭവിക്കുന്നു.",
+        durationMs: 6000,
+      },
+      {
+        sceneId: "memory-real-app",
+        label: "5 · Real app",
+        badge: "24–30s · Node.js / Chrome readout",
+        caption:
+          "In Node.js, tiny local vars live on Stack, JSON/user objects sit in heapUsed, and raw image/TCP buffers sit outside heapUsed — yet ALL count inside real OS RAM (process.memoryUsage().rss).",
+        mlCaption:
+          "Node.js-ൽ ചെറിയ local variables Stack-ലും, JSON/user objects heapUsed-ലും, image/TCP buffers അതിന് പുറത്തുമാണ്. പക്ഷേ ഇവയെല്ലാം ചേർന്നതാണ് യഥാർത്ഥ RAM ആയ process.memoryUsage().rss.",
+        durationMs: 6000,
       },
     ],
   },
@@ -875,9 +938,9 @@ const CONCURRENCY_CARD: StudyCard = {
     "Acquiring two locks in opposite order (Worker A takes Lock 1 then 2; Worker B takes Lock 2 then 1) — creating a deadlock where both freeze forever.",
   guide: {
     whatIsIt:
-      "A race condition happens when two workers interleave read-check-write steps so the final result depends on unlucky timing. A mutex lets only one worker inside a critical section at a time. A semaphore holds a counter of permits so up to N workers can proceed together. A deadlock happens when workers wait in a circle forever.",
+      "When two sibling workers share the same Heap memory, a read-check-write takes multiple tiny steps. A race condition happens when two workers overlap those steps so one update vanishes. A mutex is a 1-owner padlock keeping only one worker inside the critical section at a time. A semaphore holds N permits so up to N workers can proceed together. A deadlock happens when workers freeze waiting in a circle for locks each other holds.",
     whyItMatters:
-      "Concurrency bugs rarely show up on your laptop — they strike under real production traffic, silently losing updates, double-charging wallets, or hanging your entire server until restart.",
+      "Concurrency bugs rarely show up on your laptop — they strike under real production traffic, silently losing updates, overselling the last ticket, double-charging wallets, or hanging your entire server at 0% CPU until restart.",
     thinkFirst: [
       {
         question: "Can you eliminate shared mutable state (immutable data, queues, or atomic ops)?",
@@ -898,11 +961,11 @@ const CONCURRENCY_CARD: StudyCard = {
     ],
     howItWorks: [
       "Spot the critical section — the few lines that read and modify shared state.",
-      "Wrap check-then-act logic together (do not check outside the lock and write inside).",
-      "Before entering, acquire the mutex (if locked, sleep until released).",
-      "Finish the tiny memory update quickly — never run slow network calls while holding a lock.",
-      "Release the lock inside a finally block so errors never leave it stuck forever.",
-      "To prevent deadlocks, break at least one of the 4 conditions — usually circular wait via fixed lock order.",
+      "Wrap check-then-act logic together (never check outside the lock and write inside).",
+      "Before entering, acquire the mutex (if locked, sleep cleanly until released).",
+      "Finish the tiny memory update fast — never run slow network calls while holding a lock.",
+      "Release the lock inside a finally block so thrown errors never leave it stuck forever.",
+      "To prevent deadlocks, always acquire multiple locks in one fixed global order (like ascending ID) — you pick what to protect and the order, while the OS/CPU supply atomic ops and sleep/wake queues.",
     ],
     wordsToKnow: [
       {
@@ -925,13 +988,17 @@ const CONCURRENCY_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Connection pools (semaphore of max 20 connections), atomic bank balance transfers (ordered locks), and protecting in-memory job queues across worker threads.",
+      "Real example — Ticket booking & bank double-write + deadlock: Imagine two fans tapping Buy on the last concert seat (or two phone apps withdrawing $10 from the same $100 wallet) at the exact same millisecond. Both servers read 1 seat left (or $100), both approve, and both write 0 (or $90) — overselling the seat or losing $10. Real backends fix this with a mutex inside one process, a Postgres transaction using row locking (SELECT ... FOR UPDATE), or an atomic conditional update (UPDATE seats SET count = count - 1 WHERE count > 0). For bank transfers, if Transfer 1 locks Account A then B while Transfer 2 locks Account B then A at once, both freeze forever in a deadlock — sorting locks by ascending ID (always lock the lower ID first) breaks the circle completely. Meanwhile, semaphores cap shared resources like a Postgres pool holding at most 20 open connections.",
     edgeCases: [
-      "Four deadlock conditions: mutual exclusion, hold-and-wait, no preemption, and circular wait (must hold ALL 4 to deadlock — breaking circular wait with fixed lock order is the easiest fix).",
-      "Check-then-act race: checking if (!exists) insert() without a lock or unique constraint lets two workers both insert duplicates.",
-      "Starvation under unfair locks: fast high-priority tasks keep cutting in line ahead of a slow writer.",
-      "Priority inversion: a low-priority thread holds a lock needed by a high-priority thread while a medium thread steals the CPU.",
-      "Mutex vs semaphore: a mutex has ownership (same thread unlocks it); a semaphore is just a permit counter (one thread can release/signal for another).",
+      "Check-then-act race (two shoppers grab the last box): Picture two shoppers peeking at the last pair of shoes, both seeing '1 left', and both checking out. In code, calling if (!exists) and then insert() as two separate steps lets two workers both pass and create duplicates or negative balances. Fix: wrap check and write in ONE mutex/transaction, use an atomic conditional update, or add a database UNIQUE constraint.",
+      "Opposite lock-order deadlock (two people stuck in a narrow hallway): Picture Alice holding Key A waiting for Key B while Bob holds Key B waiting for Key A — neither can step aside. In code, transfer(1, 2) and transfer(2, 1) locking source-then-target freeze both threads at 0% CPU forever. Fix: always acquire multiple locks in one fixed global order (ascending ID).",
+      "Slow work inside a lock (locking the kitchen while waiting for groceries): Picture a chef locking the entire kitchen door while waiting 10 minutes for a delivery truck. In code, awaiting an HTTP call or slow disk read while holding a mutex stalls every other user behind one slow request — and skipping finally leaves the lock stuck forever if an error throws. Fix: keep critical sections tiny (memory edits only) and always unlock in finally.",
+      "Mutex vs semaphore mix-up (one bathroom key vs five parking tickets): Picture using a single bathroom key for a 5-car parking lot — 4 empty spaces sit wasted. In code, guarding a 5-connection pool with a mutex serializes everyone to 1 at a time; using a semaphore with no owner tracking lets the wrong thread accidentally release a permit. Fix: mutex for 1 exclusive owner, semaphore for up to N pooled slots.",
+    ],
+    seniorEdgeCases: [
+      "The 4 deadlock conditions (how to break the trap): A deadlock can only happen when all 4 hold at once — mutual exclusion (1 owner per lock), hold-and-wait (holding one lock while waiting for another), no preemption (nobody can yank a lock away), and circular wait (A waits on B while B waits on A). Breaking circular wait via fixed lock order is the cleanest fix; try-lock with timeouts + jittered retry adds safety when lock order spans multiple systems.",
+      "Starvation under unfair locks (VIPs cutting in line): Picture a busy counter where newcomers keep jumping ahead while one polite customer waits all day. In code, unfair locks let freshly arriving fast threads steal the lock ahead of a sleeping thread, creating awful tail latency for that unlucky caller. Fix: use a fair lock (FIFO queue) when predictable waits matter, and keep hold times tiny.",
+      "Priority inversion (a regular car blocking an ambulance): Picture an ambulance stuck behind a slow tractor because regular cars keep blocking the bypass lane. In code, a low-priority thread holds a lock needed by a high-priority thread while a medium-priority thread (needing no lock) steals CPU so the holder never unlocks. Fix: OS schedulers apply priority inheritance — temporarily boosting the lock holder so it unlocks fast.",
     ],
     codeExample: {
       language: "js",
@@ -1005,7 +1072,11 @@ const CONCURRENCY_CARD: StudyCard = {
       {
         scenario:
           "Two threads freeze permanently at 0% CPU after both trying to lock account A and account B.",
-        choices: ["Stack overflow", "Cache miss", "Deadlock (circular wait)"],
+        choices: [
+          "Race condition (lost update)",
+          "Starvation (low priority)",
+          "Deadlock (circular wait)",
+        ],
         answer: "Deadlock (circular wait)",
         why: "Opposite lock acquisition order creates a permanent wait cycle — sort lock order by ID.",
       },
@@ -1026,6 +1097,12 @@ const CONCURRENCY_CARD: StudyCard = {
           question: "What is the most practical way to prevent deadlocks in real code?",
           sampleAnswer:
             "Break circular wait by enforcing a single global lock order (for example, always lock records by ascending primary key ID), keep critical sections tiny with no network calls inside, and always release locks in finally blocks.",
+        },
+        {
+          question:
+            "If you have a very hot counter updated by 64 threads, how do you avoid mutex contention turning it into a bottleneck?",
+          sampleAnswer:
+            "First, I replace the full mutex with a CPU atomic increment if it is just one integer. At extreme scale where even one shared cache line bounces across cores, I shard the counter into per-thread or per-core buckets and sum them only when someone reads the total.",
         },
       ],
     },
@@ -1058,13 +1135,13 @@ const CONCURRENCY_CARD: StudyCard = {
         oneLiner:
           "രണ്ട് workers ഒരേ സമയം ഒരേ ഡാറ്റ മാറ്റുമ്പോഴാണ് race condition ഉണ്ടാകുന്നത്. Mutex (1 ഉടമ), Semaphore (N അനുമതികൾ), അല്ലെങ്കിൽ പങ്കിട്ട ഡാറ്റ ഒഴിവാക്കൽ വഴി ഇത് തടയാം.",
         whatIsIt:
-          "ഒരു worker വായിച്ച ഡാറ്റ മറ്റൊന്ന് മാറ്റിയിട്ട് ആദ്യത്തേത് തെറ്റായി എഴുതുന്നതാണ് race condition. Mutex ഒരൊറ്റ worker-നെ മാത്രമേ അകത്തേക്ക് വിടൂ. Semaphore ഒരേ സമയം N workers-നെ അനുവദിക്കും. പരസ്പരം കാത്തുനിൽക്കുന്ന ചക്രമാണ് deadlock.",
+          "ഒരേ Heap മെമ്മറി പങ്കിടുന്ന രണ്ട് sibling workers ഒരേ സമയം വായിക്കുകയും മാറ്റുകയും ചെയ്യുമ്പോൾ ഒരു update നഷ്ടപ്പെടുന്നതാണ് race condition. Mutex എന്നത് ഒരൊറ്റ ഉടമയ്ക്ക് മാത്രം അകത്തുകടക്കാൻ കഴിയുന്ന padlock ആണ്. Semaphore N permits ഉള്ള gate ആണ് — ഒരേ സമയം N workers-ന് കയറാം. പരസ്പരം കാത്തുനിൽക്കുന്ന ചക്രമാണ് deadlock.",
         whyItMatters:
-          "ഇത്തരം bugs ലാപ്ടോപ്പിൽ കാണാറില്ല — യഥാർത്ഥ traffic-ലാണ് പണം രണ്ടുതവണ കുറയുകയോ സർവർ നിശ്ചലമാകുകയോ ചെയ്യുന്നത്.",
+          "ഇത്തരം bugs ലാപ്ടോപ്പിൽ കാണാറില്ല — യഥാർത്ഥ traffic-ലാണ് അവസാന ടിക്കറ്റ് രണ്ടുപേർക്ക് വിറ്റുപോകുകയോ, പണം രണ്ടുതവണ കുറയുകയോ, സർവർ 0% CPU-ൽ നിശ്ചലമാകുകയോ ചെയ്യുന്നത്.",
         analogy:
           "Mutex എന്നാൽ ഒരു bathroom key പോലെയാണ് — പൂട്ടിയ ആൾ തന്നെ തുറക്കണം. Semaphore എന്നാൽ 5 ടിക്കറ്റുള്ള parking gate പോലെയാണ് — ഒരേ സമയം 5 കാറുകൾക്ക് കയറാം.",
         realWorldUse:
-          "DB connection pools (semaphore), ബാങ്ക് ബാലൻസ് കൈമാറ്റം (ordered locks), worker thread queues സംരക്ഷണം.",
+          "യഥാർത്ഥ ഉദാഹരണം — Ticket booking & ബാങ്ക് double-write + deadlock: അവസാന കൺസേർട്ട് ടിക്കറ്റിനായി രണ്ട് പേർ ഒരേ millisecond-ൽ Buy അമർത്തുക (അല്ലെങ്കിൽ $100 ബാലൻസുള്ള അക്കൗണ്ടിൽ നിന്ന് രണ്ട് ആപ്പുകൾ ഒരേസമയം $10 പിൻവലിക്കുക). രണ്ടും '1 seat ബാക്കി' (അല്ലെങ്കിൽ $100) എന്ന് വായിച്ച് approve ചെയ്താൽ ടിക്കറ്റ് oversell ആകും അല്ലെങ്കിൽ $10 നഷ്ടപ്പെടും. പരിഹാരം: mutex, Postgres row locking (SELECT ... FOR UPDATE), അല്ലെങ്കിൽ atomic update (WHERE count > 0). ബാങ്ക് transfer-ൽ Transfer 1 (A → B)-ഉം Transfer 2 (B → A)-ഉം എതിർക്രമത്തിൽ lock ചെയ്താൽ deadlock ആകും — എപ്പോഴും ചെറിയ ID ആദ്യം lock ചെയ്താൽ ചക്രം തകരും. DB connection pool (ഉദാ: max 20 connections) പരിമിതപ്പെടുത്താൻ semaphore ഉപയോഗിക്കുന്നു.",
         thinkFirst: [
           {
             question: "പങ്കിട്ട ഡാറ്റ ഒഴിവാക്കാൻ പറ്റുമോ (immutable data / message queue / atomic op)?",
@@ -1085,10 +1162,10 @@ const CONCURRENCY_CARD: StudyCard = {
         howItWorks: [
           "പങ്കിട്ട ഡാറ്റ മാറ്റുന്ന ചെറിയ ഭാഗം (critical section) കണ്ടെത്തുക.",
           "Check ചെയ്യുന്നതും update ചെയ്യുന്നതും ഒരുമിച്ച് lock-നുള്ളിൽ വെക്കുക.",
-          "അകത്ത് കടക്കും മുൻപ് mutex acquire ചെയ്യുക.",
+          "അകത്ത് കടക്കും മുൻപ് mutex acquire ചെയ്യുക (പൂട്ടിയിരുന്നാൽ തുറക്കും വരെ ഉറങ്ങി കാത്തിരിക്കും).",
           "വേഗത്തിൽ update തീർക്കുക — lock-നുള്ളിൽ slow API call ചെയ്യരുത്.",
           "Error വന്നാലും lock തുറക്കാൻ finally block-ൽ release ചെയ്യുക.",
-          "Deadlock തടയാൻ എപ്പോഴും ഒരേ ക്രമത്തിൽ locks എടുക്കുക.",
+          "Deadlock തടയാൻ എപ്പോഴും ഒരേ ക്രമത്തിൽ (ascending ID) locks എടുക്കുക — lock ക്രമം നിങ്ങളും, atomic instructions-ഉം sleep/wake queue-ഉം CPU/OS-ഉം നൽകുന്നു.",
         ],
         wordsToKnow: [
           { term: "Race condition", plain: "സമയപ്പിഴവ് കാരണം രണ്ട് workers ഡാറ്റ തെറ്റിക്കുന്നത്." },
@@ -1103,11 +1180,15 @@ const CONCURRENCY_CARD: StudyCard = {
         complexityOrCost: "ചെറിയ കാത്തിരിപ്പും lock ചെലവും · ഡാറ്റ സുരക്ഷിതമാക്കുന്നു",
         commonTrap: "രണ്ട് locks വിപരീത ക്രമത്തിൽ എടുത്ത് deadlock ഉണ്ടാക്കുന്നത്.",
         edgeCases: [
-          "4 deadlock വ്യവസ്ഥകൾ: mutual exclusion, hold-and-wait, no preemption, circular wait.",
-          "Check-then-act race: lock ഇല്ലാതെ exists നോക്കി insert ചെയ്യുമ്പോൾ duplicate വരും.",
-          "Starvation: unfair lock കാരണം ഒരാൾക്ക് മാത്രം ഊഴം കിട്ടാതെ വരാം.",
-          "Priority inversion: ചെറിയ ജോലി വലിയ ജോലിക്ക് വേണ്ട lock പിടിച്ചുവെക്കുന്നത്.",
-          "Mutex vs semaphore: mutex-ന് ഉടമസ്ഥത ഉണ്ട്; semaphore വെറും permit counter ആണ്.",
+          "Check-then-act race (രണ്ട് പേർ അവസാന ഷൂ എടുക്കുന്നത്): രണ്ടുപേരും '1 ബാക്കി' എന്ന് കണ്ട് checkout ചെയ്യുന്നത് പോലെ. if (!exists) insert() എന്ന് വേറെയായി ചെയ്താൽ duplicate ഉണ്ടാകും. പരിഹാരം: രണ്ടും ഒരു mutex/transaction-ൽ വെക്കുക, atomic update അല്ലെങ്കിൽ UNIQUE constraint ഇടുക.",
+          "Opposite lock-order deadlock (ഇടുങ്ങിയ ഇടനാഴിയിൽ രണ്ടുപേർ): Alice Key A പിടിച്ച് B-യ്ക്കും Bob Key B പിടിച്ച് A-യ്ക്കും കാത്തിരിക്കുന്നത് പോലെ. transfer(1,2)-ഉം transfer(2,1)-ഉം എതിർക്രമത്തിൽ lock എടുത്താൽ 0% CPU-ൽ നിശ്ചലമാകും. പരിഹാരം: എപ്പോഴും ascending ID ക്രമത്തിൽ lock ചെയ്യുക.",
+          "Lock-നുള്ളിൽ slow ജോലി (സാധനത്തിന് കാത്തുനിൽക്കുമ്പോൾ അടുക്കള പൂട്ടുന്നത്): Lock പിടിച്ച് HTTP call ചെയ്താൽ എല്ലാവരും കാത്തുനിൽക്കേണ്ടിവരും; finally മറന്നാൽ error വന്നാൽ lock എന്നും അടഞ്ഞുകിടക്കും. പരിഹാരം: ചെറിയ മെമ്മറി മാറ്റം മാത്രം lock-ൽ വെച്ച് finally-ൽ തുറക്കുക.",
+          "Mutex vs semaphore ആശയക്കുഴപ്പം (ഒരു താക്കോൽ vs 5 ടിക്കറ്റ്): 5 കാറുകളുടെ പാർക്കിങ്ങിൽ ഒരു താക്കോൽ മാത്രം ഉപയോഗിക്കുന്നത് പോലെ. Pool-ന് mutex ഉപയോഗിച്ചാൽ ഒരാൾക്കേ കടക്കാനാകൂ. പരിഹാരം: 1 ഉടമയ്ക്ക് mutex, N slots-ന് semaphore.",
+        ],
+        seniorEdgeCases: [
+          "4 deadlock വ്യവസ്ഥകൾ: mutual exclusion, hold-and-wait, no preemption, circular wait — ഇവ നാലും ഒരുമിച്ച് വന്നാലേ deadlock ഉണ്ടാകൂ. Fixed lock order വഴി circular wait തകർക്കുകയാണ് എളുപ്പവഴി; ആവശ്യമെങ്കിൽ try-lock timeout-ഉം ഉപയോഗിക്കാം.",
+          "Starvation & unfair locks (VIP-കൾ വരി തെറ്റിക്കുന്നത്): പുതിയ fast threads നിരന്തരം മുന്നിൽ കയറിയാൽ ഉറങ്ങുന്ന thread-ന് ഒരിക്കലും അവസരം കിട്ടാതെ വരാം. പരിഹാരം: fair lock (FIFO queue) ഉപയോഗിക്കുക, lock സമയം കുറയ്ക്കുക.",
+          "Priority inversion (ട്രാക്ടറിന് പിന്നിൽ ആംബുലൻസ്): ഉയർന്ന മുൻഗണനയുള്ള thread-ന് വേണ്ട lock ചെറിയ thread പിടിച്ചിരിക്കെ, ഇടത്തരം thread CPU എടുത്താൽ lock തുറക്കാൻ വൈകും. പരിഹാരം: OS priority inheritance വഴി lock പിടിച്ച thread-ന് താൽക്കാലികമായി മുൻഗണന നൽകും.",
         ],
         interview: {
           howItIsAsked: [
@@ -1125,6 +1206,11 @@ const CONCURRENCY_CARD: StudyCard = {
               question: "Production-ൽ deadlock എങ്ങനെ തടയാം?",
               sampleAnswer:
                 "എല്ലാ records-ഉം ഒരേ ക്രമത്തിൽ (ascending ID) lock ചെയ്യുക, lock-നുള്ളിൽ external API calls ഒഴിവാക്കുക, finally-ൽ unlock ചെയ്യുക.",
+            },
+            {
+              question: "64 threads ഒരേ counter update ചെയ്യുമ്പോൾ mutex bottleneck എങ്ങനെ ഒഴിവാക്കും?",
+              sampleAnswer:
+                "ഒരു ചെറിയ നമ്പറിന് mutex-ന് പകരം atomic increment ഉപയോഗിക്കാം. അതിലും വലിയ തിരക്കിൽ ഓരോ core-നും വെവ്വേറെ counter bucket വച്ച് വായിക്കുമ്പോൾ മാത്രം കൂട്ടിച്ചേർക്കും.",
             },
           ],
         },
@@ -1174,7 +1260,11 @@ const CONCURRENCY_CARD: StudyCard = {
           },
           {
             scenario: "A, B accounts lock ചെയ്യാൻ നോക്കി രണ്ട് threads 0% CPU-ൽ എന്നെന്നേക്കുമായി നിന്നു.",
-            choices: ["Stack overflow", "Cache miss", "Deadlock (circular wait)"],
+            choices: [
+              "Race condition (lost update)",
+              "Starvation (low priority)",
+              "Deadlock (circular wait)",
+            ],
             answer: "Deadlock (circular wait)",
             why: "വിപരീത lock ക്രമം കാരണം circular wait ഉണ്ടായി — ID അനുസരിച്ച് lock എടുക്കുക.",
           },
@@ -1203,83 +1293,77 @@ const CONCURRENCY_CARD: StudyCard = {
     },
   },
   visual: {
-    kind: "compare",
-    title: "Two threads increment counter = 0",
-    goal: "Watch how unprotected read-modify-write loses an update vs a mutex.",
-    leftLabel: "No lock (lost update)",
-    rightLabel: "With Mutex (safe)",
+    kind: "story",
+    title: "Concurrency, Locks & Deadlocks in 30 seconds",
+    goal: "Watch a race condition lose money, fix it with a mutex, cap traffic with a semaphore, hit a deadlock, and prevent it with lock ordering.",
+    durationSeconds: 30,
     steps: [
       {
-        badge: "1 · Read",
-        caption: "Both threads start at the same moment. Without a lock, both read 0.",
-        left: {
-          title: "T1 & T2 both read 0",
-          detail: "Interleaved reads collide",
-          metric: "counter = 0 (stale!)",
-          progress: 33,
-          tone: "warn",
-        },
-        right: {
-          title: "T1 locks mutex, reads 0",
-          detail: "T2 sleeps waiting cleanly",
-          metric: "1 thread inside",
-          progress: 33,
-          tone: "primary",
-        },
+        sceneId: "concurrency-race-clash",
+        label: "1 · Race bug",
+        badge: "00–06s · Shared balance clash",
+        caption:
+          "Two threads both read $100 at the exact same moment, subtract $10, and both write back $90. One withdrawal vanishes — expected $80, got $90!",
+        mlCaption:
+          "രണ്ട് threads ഒരേ സമയം $100 വായിച്ച്, $10 കുറച്ച്, രണ്ടും $90 എന്ന് save ചെയ്യുന്നു. ഒരു withdrawal നഷ്ടമായി — കിട്ടേണ്ടത് $80, പക്ഷേ കണ്ടത് $90!",
+        durationMs: 6000,
         predict: {
           prompt:
-            "Both threads add 1 and write back. After BOTH finish without a lock, what is counter?",
+            "Without a lock, T1 and T2 both read $100 and subtract $10. What final balance gets saved?",
           options: [
             {
-              label: "1 (one increment is silently lost!)",
+              label: "$90 (one update is lost!)",
               isCorrect: true,
-              feedback: "Yes! Both computed 0 + 1 = 1 and overwrote each other.",
+              feedback:
+                "Right! Both computed $100 − $10 = $90, so the second write overwrites the first.",
             },
             {
-              label: "2 (always exact)",
+              label: "$80 (always safe)",
               isCorrect: false,
-              feedback:
-                "Without a lock or atomic op, the second write overwrites the first with 1.",
+              feedback: "Without a mutex or atomic update, interleaved writes silently lose $10.",
             },
           ],
         },
       },
       {
-        badge: "2 · Write",
+        sceneId: "concurrency-mutex-fix",
+        label: "2 · Mutex",
+        badge: "06–12s · Digital padlock (1 at a time)",
         caption:
-          "With no lock, both write 1. With a mutex, T1 writes 1 and unlocks so T2 reads fresh 1.",
-        left: {
-          title: "Both write 1",
-          detail: "T2 overwrites T1's update",
-          metric: "counter = 1 (BUG!)",
-          progress: 70,
-          tone: "bad",
-        },
-        right: {
-          title: "T1 writes 1, unlocks",
-          detail: "T2 wakes up and reads 1",
-          metric: "counter = 1 -> next: 2",
-          progress: 70,
-          tone: "primary",
-        },
+          "A mutex padlock lets ONLY 1 thread touch the balance card. T1 edits $100 → $90 and unlocks; only then does T2 enter to edit $90 → $80 safely.",
+        mlCaption:
+          "ഒരു mutex padlock ഒരു സമയം 1 thread-നെ മാത്രമേ balance തൊടാൻ അനുവദിക്കൂ. T1 $100 → $90 ആക്കി തുറക്കുമ്പോൾ മാത്രം T2 കയറി $90 → $80 ആക്കുന്നു.",
+        durationMs: 6000,
       },
       {
-        badge: "3 · Final",
-        caption: "Mutex guarantees both increments stick — counter ends at 2 every single time.",
-        left: {
-          title: "Corrupted final value",
-          detail: "Silent data loss under load",
-          metric: "Final: 1 (expected 2)",
-          progress: 100,
-          tone: "bad",
-        },
-        right: {
-          title: "Exact final value",
-          detail: "Serialized critical section",
-          metric: "Final: 2 (correct)",
-          progress: 100,
-          tone: "ok",
-        },
+        sceneId: "concurrency-semaphore",
+        label: "3 · Semaphore",
+        badge: "12–18s · Bouncer with MAX 3 slots",
+        caption:
+          "A semaphore guards a fixed number of slots — like a DB connection pool capped at 3. Threads T1, T2, and T3 work inside green while T4 and T5 wait cleanly in line.",
+        mlCaption:
+          "Semaphore എന്നാൽ നിശ്ചിത എണ്ണം slots കാക്കുന്ന ബൗൺസർ പോലെയാണ് (ഉദാഹരണത്തിന് 3 connections ഉള്ള DB pool). T1, T2, T3 അകത്ത് ഓടുമ്പോൾ T4-ഉം T5-ഉം വരിയിൽ കാത്തുനിൽക്കുന്നു.",
+        durationMs: 6000,
+      },
+      {
+        sceneId: "concurrency-deadlock-freeze",
+        label: "4 · Deadlock",
+        badge: "18–24s · Circular wait freeze",
+        caption:
+          "T1 holds Lock A and waits for Lock B. T2 holds Lock B and waits for Lock A. Neither can ever let go — both freeze red in a classic deadlock!",
+        mlCaption:
+          "T1 Lock A പിടിച്ചുവെച്ച് Lock B-ക്കായി കാത്തുനിൽക്കുന്നു. T2 Lock B പിടിച്ചുവെച്ച് Lock A-ക്കായി കാത്തുനിൽക്കുന്നു. രണ്ടും പരസ്പരം വിടാതെ frozen ആകുന്നതാണ് deadlock!",
+        durationMs: 6000,
+      },
+      {
+        sceneId: "concurrency-lock-order-fix",
+        label: "5 · Fix order",
+        badge: "24–30s · Always grab A then B",
+        caption:
+          "Break the circle forever by enforcing the SAME lock order everywhere (lower ID first: A then B). T1 finishes transfer cleanly, then T2 books the ticket cleanly!",
+        mlCaption:
+          "എല്ലാ threads-ഉം ഒരേ ക്രമത്തിൽ (ആദ്യം A, പിന്നെ B) lock എടുത്താൽ deadlock ഒരിക്കലും വരില്ല. ബാങ്ക് transfer-ലും ticket booking-ലും Postgres row locks ORDER BY id ഉപയോഗിക്കുന്നതും ഇതുകൊണ്ടാണ്.",
+        durationMs: 6000,
       },
     ],
   },
@@ -1301,9 +1385,9 @@ const NON_BLOCKING_IO_CARD: StudyCard = {
     "Thinking Node never uses threads — libuv still runs a small background thread pool (default 4 threads) for disk fs calls and dns.lookup(), and a single slow CPU loop blocks every user at once.",
   guide: {
     whatIsIt:
-      "In blocking I/O, calling read() pauses your thread until the network or disk replies. In non-blocking I/O, the OS returns immediately and tracks thousands of waiting sockets for you. epoll (Linux) and kqueue (macOS) maintain a ready list so your event loop only visits sockets that actually have bytes waiting — not all 10,000 idle ones.",
+      "Inside ONE Node.js process, your Main JS Thread runs the event loop, while a hidden 4-thread libuv pool sits beside it as sibling workers inside that SAME process (not inside the JS thread) for slow local file fs, crypto, zlib, and dns.lookup() jobs. For network sockets (HTTP, DB, Redis), blocking I/O would freeze a thread doing nothing; non-blocking I/O hands all waiting sockets to the OS doorbell (epoll on Linux, kqueue on macOS), which returns only the few sockets that actually have bytes ready.",
     whyItMatters:
-      "This is how one single Node.js process handles 10,000 concurrent HTTP or WebSocket connections with a fraction of the RAM of a thread-per-request server. It also explains why one tiny synchronous loop freezes every single customer simultaneously.",
+      "This is how one Node.js or Nginx worker holds 10,000 open connections in tens of megabytes of RAM instead of burning gigabytes on idle threads. It also explains why one heavy synchronous loop freezes every waiting user at once.",
     thinkFirst: [
       {
         question: "Does this endpoint mostly wait on network sockets (DB, Redis, external APIs)?",
@@ -1329,7 +1413,7 @@ const NON_BLOCKING_IO_CARD: StudyCard = {
       "Thousands of idle sockets sleep inside the kernel using tiny memory — zero JS threads blocked.",
       "When packets arrive on socket #412, the OS puts #412 onto the ready list in O(1).",
       "The event loop asks epoll/kqueue for ready events, receives [#412], and runs only its callback.",
-      "When the callback finishes fast, the loop immediately handles the next ready event.",
+      "When the callback finishes fast, the loop immediately handles the next ready event — you keep CPU work off the JS thread, libuv routes sockets to the OS and file/crypto jobs to its 4-thread pool, and epoll/kqueue wakes only ready sockets.",
     ],
     wordsToKnow: [
       { term: "Blocking I/O", plain: "Thread freezes and waits doing nothing until data arrives." },
@@ -1355,13 +1439,17 @@ const NON_BLOCKING_IO_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Node.js, Nginx, Redis, Envoy proxy, and Go's netpoller all rely on epoll/kqueue to serve huge connection counts with minimal RAM.",
+      "Real example — Node.js & Nginx handling 10,000 users: Picture a busy evening chat or API server with 10,000 open connections — 9,990 are quietly waiting for the next message or database reply. Instead of hiring 10,000 idle OS threads (gigabytes of stack RAM), Node.js and Nginx hand all 10,000 file descriptors to Linux epoll (or macOS kqueue). When 3 users tap Send, epoll rings back with just those 3 ready sockets in O(ready) time. Slow local file reads or bcrypt password hashing go to libuv's 4 sibling threads so the main loop stays responsive. To use every CPU core safely in production, teams run multiple Node worker processes behind Nginx (one per core) so a spike or crash in one never stalls everyone else.",
     edgeCases: [
-      "CPU-heavy work (bcrypt sync, image resize, 50 MB JSON.parse) freezes Node's single JS thread — every other user's ping stalls.",
-      "dns.lookup() vs dns.resolve*(): dns.lookup() uses the 4-thread libuv pool (can choke under spikes); dns.resolve*() uses c-ares async DNS directly.",
-      "select/poll vs epoll/kqueue: old select/poll scans all O(n) sockets on every tick; epoll/kqueue returns only the O(k) ready sockets.",
-      "Open file-descriptor limit (ulimit -n / EMFILE): every socket needs an FD; default limits (like 1024) break before you ever reach 10k connections.",
-      "Backpressure: piping a fast file or DB stream into a slow mobile client without respecting drain buffers gigabytes in RAM.",
+      "Blocking the single JS thread (one wedding cake freezes the coffee line): Picture one barista stopping to bake a wedding cake while 500 guests wait for espresso. In code, heavy sync work (bcrypt sync, 4K image resize, or a 50 MB JSON.parse) traps Node's single Main JS Thread so every other user's ping and health check stalls. Fix: move CPU-heavy jobs to worker_threads or a background queue, and stream large payloads.",
+      "Hidden 4-thread libuv bottleneck (4 helpers stuck on slow errands): Picture a cafe with 1 fast host and 4 kitchen helpers — if all 4 get stuck on slow phone lookups, nobody can read files or hash passwords. In code, dns.lookup(), fs calls, zlib, and async crypto share libuv's default 4-thread pool. Fix: use dns.resolve4() (non-blocking c-ares DNS) instead of dns.lookup(), or tune UV_THREADPOOL_SIZE carefully.",
+      "Open file-descriptor limit (running out of coat-check tags): Picture a coat check with only 1,024 tags — guest #1,025 gets turned away even though the closet has room. In code, every TCP socket consumes one file descriptor; default OS limits (ulimit -n = 1024) crash servers with EMFILE: too many open files long before RAM fills up. Fix: raise ulimit -n / systemd LimitNOFILE in production and reuse connections.",
+      "Missing stream backpressure (firehose into a teacup): Picture pouring an SSD-fast stream into a slow 3G mobile client with no pause — water floods the floor. In code, piping a fast file or DB stream without honoring pause/drain buffers gigabytes in Node RAM until OOM kill. Fix: use stream.pipeline() or pause reading whenever write() returns false until the drain event fires.",
+    ],
+    seniorEdgeCases: [
+      "select/poll vs epoll/kqueue (checking every door vs hearing a doorbell): Older select() and poll() force the kernel to scan all 10,000 sockets on every loop — O(total) work even if only 3 are ready — and select() had a 1,024-socket limit. Linux epoll and macOS kqueue maintain a ready list fed by hardware interrupts, returning only the O(ready) active sockets.",
+      "Level-triggered vs edge-triggered epoll: Level-triggered (safer default) keeps reminding your app as long as unread bytes remain in the socket buffer. Edge-triggered (used by Nginx for top speed) rings only once when new bytes arrive — if you forget to read the socket completely in a loop, leftover bytes wait silently forever.",
+      "Thundering herd across multi-core workers: When several Nginx or Node worker processes listen on the same port, one incoming connection could wake every sleeping worker only for one to grab it. Modern Linux prevents wasted wakeups using SO_REUSEPORT or EPOLLEXCLUSIVE so connections spread cleanly across CPU cores.",
     ],
     codeExample: {
       language: "js",
@@ -1386,7 +1474,7 @@ async function goodHandler(req, res) {
 // Under heavy load, lookup() can saturate UV_THREADPOOL_SIZE=4
 `,
       codeAfter: `
-console.log(addresses);`,
+return addresses;`,
       options: [
         {
           label: 'const addresses = await dns.resolve4("example.com");',
@@ -1424,9 +1512,9 @@ console.log(addresses);`,
         scenario:
           "Resizing uploaded 4K photos inside an Express route makes /health take 4 seconds for everyone.",
         choices: [
-          "Raise ulimit -n",
+          "Increase UV_THREADPOOL_SIZE",
           "Move CPU work to worker pool/queue",
-          "Enable HTTP keep-alive",
+          "Switch from epoll to select()",
         ],
         answer: "Move CPU work to worker pool/queue",
         why: "CPU work starves Node's single JS thread — offload it off the event loop.",
@@ -1461,6 +1549,12 @@ console.log(addresses);`,
           sampleAnswer:
             "Your JavaScript runs on one main thread, which is why CPU-heavy loops block everyone. Under the hood, libuv maintains a small worker pool (4 threads by default) for things that lack clean non-blocking OS APIs like local file I/O, zlib, crypto, and dns.lookup().",
         },
+        {
+          question:
+            "Why can a burst of bcrypt logins suddenly slow down local fs.readFile calls in Node.js even though neither blocks the event loop?",
+          sampleAnswer:
+            "Both bcrypt password hashing and local fs.readFile share libuv's default 4-thread pool. If all 4 helper threads are busy hashing passwords, file reads and dns.lookup() queue behind them. I fix that by moving CPU-heavy crypto to dedicated workers or sizing UV_THREADPOOL_SIZE carefully, and using dns.resolve4() when possible.",
+        },
       ],
     },
     quiz: {
@@ -1491,13 +1585,13 @@ console.log(addresses);`,
         oneLiner:
           "ഓരോ socket-നും വേറെ thread നിർത്തുന്നതിന് പകരം Node OS-ലെ epoll/kqueue വഴി കാത്തിരിക്കുന്നു — ഡാറ്റ എത്തുമ്പോൾ മാത്രം ആ callback ഓടിക്കും.",
         whatIsIt:
-          "Blocking I/O-ൽ ഡാറ്റ വരും വരെ thread നിശ്ചലമായിരിക്കും. Non-blocking I/O-ൽ epoll (Linux) / kqueue (macOS) ആയിരക്കണക്കിന് sockets നിരീക്ഷിച്ച് ഡാറ്റയുള്ളവയെ മാത്രം ready list-ൽ നൽകും.",
+          "ഒരു Node.js process-നുള്ളിൽ event loop ഓടിക്കുന്ന Main JS Thread-ഉം, അതിനോട് ചേർന്ന് സഹോദരങ്ങളായി (siblings — JS thread-നുള്ളിലല്ല) file, crypto, zlib, dns.lookup() എന്നിവയ്ക്കുള്ള 4-thread libuv pool-ഉം ഉണ്ട്. Network sockets-ന് blocking I/O ഉപയോഗിച്ചാൽ thread വെറുതെ നിൽക്കും; non-blocking I/O-ൽ epoll (Linux) / kqueue (macOS) ഡാറ്റ എത്തിയ sockets മാത്രം ready list-ൽ നൽകും.",
         whyItMatters:
-          "ഇതുവഴിയാണ് ഒരു Node.js server കുറഞ്ഞ RAM ഉപയോഗിച്ച് 10,000 കണക്ഷനുകൾ കൈകാര്യം ചെയ്യുന്നത്. അതേ സമയം ഒരു slow CPU loop എല്ലാവരെയും തടയും എന്നും ഇതിൽ നിന്ന് മനസ്സിലാക്കാം.",
+          "ഇതുവഴിയാണ് ഒരു Node.js അല്ലെങ്കിൽ Nginx worker കുറഞ്ഞ RAM ഉപയോഗിച്ച് 10,000 കണക്ഷനുകൾ കൈകാര്യം ചെയ്യുന്നത്. അതേ സമയം ഒരു slow CPU loop എല്ലാവരെയും തടയും എന്നും ഇതിൽ നിന്ന് മനസ്സിലാക്കാം.",
         analogy:
           "Blocking എന്നാൽ ഓരോ മേശയ്ക്കും ഓരോ waiter നിൽക്കുന്നതുപോലെയാണ്. Non-blocking എന്നാൽ ഒരൊറ്റ waiter എല്ലാവർക്കും buzzer നൽകി, അടിക്കുന്ന മേശയിൽ മാത്രം ചെല്ലുന്നതുപോലെയാണ്.",
         realWorldUse:
-          "വലിയ connection count കുറഞ്ഞ RAM-ൽ കൈകാര്യം ചെയ്യാൻ Node.js, Nginx, Redis, Envoy proxy, Go netpoller എന്നിവയെല്ലാം epoll/kqueue ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — Node.js & Nginx 10,000 users-നെ കൈകാര്യം ചെയ്യുന്നത്: 10,000 open connections ഉള്ള ഒരു chat/API സെർവറിൽ 9,990 എണ്ണവും അടുത്ത സന്ദേശത്തിനോ DB മറുപടിക്കോ കാത്തിരിക്കുകയാണ്. 10,000 idle OS threads (GB കണക്കിന് RAM) ഉണ്ടാക്കുന്നതിന് പകരം, Node.js-ഉം Nginx-ഉം എല്ലാ 10,000 file descriptors-ഉം Linux epoll-ൽ (macOS kqueue) ഏൽപ്പിക്കും. 3 users സന്ദേശം അയക്കുമ്പോൾ epoll ആ 3 ready sockets മാത്രം O(ready) സമയത്ത് തിരികെ നൽകും. File/bcrypt ജോലികൾ 4 sibling libuv threads-ലേക്ക് പോകും; എല്ലാ CPU cores-ഉം ഉപയോഗിക്കാൻ Nginx-ന് പിന്നിൽ പല Node worker processes ഓടിക്കും.",
         thinkFirst: [
           {
             question: "ഈ route പ്രധാനമായും network (DB, Redis, API) കാത്തിരിക്കുകയാണോ?",
@@ -1522,7 +1616,7 @@ console.log(addresses);`,
           "ആയിരക്കണക്കിന് idle sockets kernel-ൽ ഉറങ്ങും — JS thread free ആയിരിക്കും.",
           "Socket #412-ൽ ഡാറ്റ വരുമ്പോൾ OS അത് ready list-ൽ ചേർക്കുന്നു.",
           "Event loop ready sockets മാത്രം എടുത്ത് callback ഓടിക്കുന്നു.",
-          "Callback വേഗം തീർത്ത് അടുത്ത ready event-ലേക്ക് പോകുന്നു.",
+          "Callback വേഗം തീർത്ത് അടുത്ത ready event-ലേക്ക് പോകുന്നു — async കോഡ് നിങ്ങളും, sockets vs 4-thread pool libuv-ഉം, ready അറിയിപ്പുകൾ epoll/kqueue-ഉം നിയന്ത്രിക്കുന്നു.",
         ],
         wordsToKnow: [
           { term: "Blocking I/O", plain: "ഡാറ്റ എത്തും വരെ thread നിശ്ചലമായി കാത്തിരിക്കുന്നത്." },
@@ -1544,11 +1638,15 @@ console.log(addresses);`,
         commonTrap:
           "Node-ൽ ഒരു thread മാത്രമേയുള്ളൂ എന്ന് കരുതുന്നത് — fs-നും dns.lookup()-നും libuv 4-thread pool ഉപയോഗിക്കുന്നുണ്ട്.",
         edgeCases: [
-          "CPU-heavy ജോലി JS thread മുഴുവൻ തടയും.",
-          "dns.lookup() 4-thread pool നിറയ്ക്കാം; dns.resolve*() നേരിട്ട് c-ares ഉപയോഗിക്കും.",
-          "select/poll O(n) മുഴുവൻ scan ചെയ്യുമ്പോൾ epoll O(ready) മാത്രം നോക്കുന്നു.",
-          "ulimit -n കുറവാണെങ്കിൽ EMFILE error വരും.",
-          "Backpressure നോക്കാതിരുന്നാൽ RAM നിറയും.",
+          "JS thread block ചെയ്യുന്നത് (ഒരു കേക്ക് കൊണ്ട് കാപ്പി വരി നിൽക്കുന്നത്): 500 പേർ കാത്തിരിക്കെ ഒരാൾക്ക് കേക്ക് ഉണ്ടാക്കാൻ നിൽക്കുന്നത് പോലെ. Sync bcrypt, 4K resize, വലിയ JSON.parse എന്നിവ main JS thread നിർത്തി എല്ലാവരെയും തടയും. പരിഹാരം: worker_threads അല്ലെങ്കിൽ queue ഉപയോഗിക്കുക.",
+          "libuv 4-thread pool നിറയുന്നത്: 4 സഹായികളും slow dns.lookup()-ൽ കുടുങ്ങിയാൽ file വായനയും നിൽക്കും. പരിഹാരം: dns.resolve4() (c-ares) ഉപയോഗിക്കുക, അല്ലെങ്കിൽ UV_THREADPOOL_SIZE ശ്രദ്ധിച്ച് കൂട്ടുക.",
+          "Open file-descriptor പരിധി (ടാഗുകൾ തീരുന്നത്): 1,024 ടാഗ് മാത്രമുള്ള coat-check പോലെ — 1,025-ആമത്തെ കണക്ഷന് EMFILE error വരും. പരിഹാരം: production-ൽ ulimit -n / LimitNOFILE കൂട്ടുക.",
+          "Backpressure ഇല്ലാതെ stream ചെയ്യുന്നത് (ചെറിയ കപ്പിൽ ഫയർഹോസ്): Slow 3G client-ലേക്ക് pause ചെയ്യാതെ fast file stream അയച്ചാൽ RAM നിറഞ്ഞ് OOM crash ആകും. പരിഹാരം: stream.pipeline() ഉപയോഗിച്ച് drain കാത്തിരിക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "select/poll vs epoll/kqueue (എല്ലാ വാതിലും തട്ടുന്നതും ബെൽ കേൾക്കുന്നതും): പഴയ select/poll എല്ലാ 10,000 sockets-ഉം വീണ്ടും scan ചെയ്യും (O(total)); select()-ന് 1,024 പരിധിയുമുണ്ട്. epoll/kqueue ready ആയവ മാത്രം O(ready) സമയത്ത് നൽകുന്നു.",
+          "Level-triggered vs edge-triggered epoll: Level-triggered ഡാറ്റ തീരും വരെ വീണ്ടും ഓർമ്മിപ്പിക്കും; edge-triggered (Nginx ഉപയോഗിക്കുന്നത്) പുതിയ ഡാറ്റ വരുമ്പോൾ ഒരിക്കൽ മാത്രം ബെല്ലടിക്കും — മുഴുവൻ വായിക്കാതിരുന്നാൽ ബാക്കി bytes കുടുങ്ങും.",
+          "Thundering herd: പല worker processes ഒരേ port കേൾക്കുമ്പോൾ ഒരു കണക്ഷന് എല്ലാവരും ഉണരുന്നത് CPU പാഴാക്കും. SO_REUSEPORT അല്ലെങ്കിൽ EPOLLEXCLUSIVE വഴി Linux ഇത് പരിഹരിക്കുന്നു.",
         ],
         interview: {
           howItIsAsked: [
@@ -1568,6 +1666,11 @@ console.log(addresses);`,
               sampleAnswer:
                 "JS കോഡ് ഒറ്റ main thread-ലാണ്. പക്ഷേ local file I/O, zlib, crypto, dns.lookup() എന്നിവയ്ക്ക് libuv 4-thread pool ഉപയോഗിക്കുന്നു.",
             },
+            {
+              question: "Node-ൽ bcrypt login തിരക്ക് വരുമ്പോൾ fs.readFile slow ആകുന്നത് എന്തുകൊണ്ട്?",
+              sampleAnswer:
+                "bcrypt-ഉം fs.readFile-ഉം libuv-ന്റെ അതേ 4-thread pool ആണ് പങ്കിടുന്നത്. 4 threads-ഉം bcrypt-ൽ തിരക്കിലായാൽ file reads ക്യൂവിൽ കാത്തിരിക്കും — അതിന് dedicated workers അല്ലെങ്കിൽ ശരിയായ UV_THREADPOOL_SIZE വേണം.",
+            },
           ],
         },
         fadedCode: {
@@ -1577,7 +1680,7 @@ console.log(addresses);`,
 // Under heavy load, lookup() can saturate UV_THREADPOOL_SIZE=4
 `,
           codeAfter: `
-console.log(addresses);`,
+return addresses;`,
           options: [
             {
               label: 'const addresses = await fs.readFile("hosts");',
@@ -1613,9 +1716,9 @@ console.log(addresses);`,
             scenario:
               "Express route-ൽ 4K photo resize ചെയ്യുമ്പോൾ എല്ലാവർക്കും /health 4 സെക്കന്റ് slow ആകുന്നു.",
             choices: [
-              "Raise ulimit -n",
+              "Increase UV_THREADPOOL_SIZE",
               "Move CPU work to worker pool/queue",
-              "Enable HTTP keep-alive",
+              "Switch from epoll to select()",
             ],
             answer: "Move CPU work to worker pool/queue",
             why: "CPU ജോലി event loop തടയുന്നു — worker-ലേക്ക് മാറ്റുക.",
@@ -1655,82 +1758,76 @@ console.log(addresses);`,
     },
   },
   visual: {
-    kind: "compare",
-    title: "10,000 concurrent connections (9,997 idle)",
-    goal: "Compare thread-per-request blocking I/O vs one event loop powered by epoll/kqueue.",
-    leftLabel: "Thread per connection",
-    rightLabel: "Event loop + epoll",
+    kind: "story",
+    title: "Event Loop, epoll & libuv in 30 seconds",
+    goal: "See why blocking I/O stalls users, how epoll/kqueue rings only ready sockets, how Node.js mixes 1 JS loop with 4 libuv threads, and why heavy CPU loops block everyone.",
+    durationSeconds: 30,
     steps: [
       {
-        badge: "1 · Connect",
-        caption: "10,000 clients open HTTP/SSE connections, most waiting silently for updates.",
-        left: {
-          title: "10,000 OS threads parked",
-          detail: "Stacks eat gigabytes of RAM",
-          metric: "~10 GB+ stack memory",
-          progress: 85,
-          tone: "bad",
-        },
-        right: {
-          title: "10,000 FDs in epoll",
-          detail: "Kernel tracks sockets cheaply",
-          metric: "Tens of MBs total",
-          progress: 22,
-          tone: "ok",
-        },
+        sceneId: "io-blocking-wait",
+        label: "1 · Blocking",
+        badge: "00–06s · One chef staring at 1 pot",
+        caption:
+          "In blocking I/O, 1 thread stares helplessly at a 200 ms DB query doing zero CPU work while Users #2, #3, and #4 line up stalled behind it.",
+        mlCaption:
+          "Blocking I/O-ൽ 1 thread 200 ms എടുക്കുന്ന DB query നോക്കി വെറുതെ നിൽക്കുന്നു; ആ സമയം Users #2, #3, #4 എന്നിവർ വരിയിൽ കുടുങ്ങിപ്പോകുന്നു.",
+        durationMs: 6000,
+      },
+      {
+        sceneId: "io-epoll-doorbell",
+        label: "2 · epoll bell",
+        badge: "06–12s · Non-blocking OS doorbell",
+        caption:
+          "With epoll (Linux) or kqueue (macOS), the chef starts all 3 pots and waits for the OS doorbell to ring ONLY the finished pot instead of checking empty pots one by one.",
+        mlCaption:
+          "epoll (Linux) അല്ലെങ്കിൽ kqueue (macOS) ഉണ്ടെങ്കിൽ 3 പാത്രങ്ങളും ഒരുമിച്ച് വച്ചിട്ട്, വെന്തുകഴിഞ്ഞ പാത്രം മാത്രം OS ബെല്ലടിച്ച് അറിയിക്കുന്നു — വെറുതെ പോയി നോക്കേണ്ടതില്ല.",
+        durationMs: 6000,
         predict: {
           prompt:
-            "Data arrives on just 3 of the 10,000 sockets. How many sockets does epoll wake the Node event loop for?",
+            "Out of 10,000 open sockets, data arrives on only 3. How many sockets does epoll hand to Node.js?",
           options: [
-            {
-              label: "All 10,000 sockets must be scanned",
-              isCorrect: false,
-              feedback: "That is older select()/poll(). epoll/kqueue avoids scanning idle sockets.",
-            },
             {
               label: "Only the 3 ready sockets",
               isCorrect: true,
-              feedback: "Yes! O(ready) delivery is the exact superpower of epoll and kqueue.",
+              feedback: "Yes! O(ready) notifications are why epoll and kqueue scale effortlessly.",
+            },
+            {
+              label: "All 10,000 sockets to scan",
+              isCorrect: false,
+              feedback: "Scanning every idle socket was the old select()/poll() bottleneck.",
             },
           ],
         },
       },
       {
-        badge: "2 · Ready",
-        caption: "Kernel places only the 3 active sockets in the ready queue.",
-        left: {
-          title: "Scheduler scans & switches",
-          detail: "High wake-up & cache cost",
-          metric: "Heavy context switches",
-          progress: 92,
-          tone: "warn",
-        },
-        right: {
-          title: "epoll returns 3 ready fds",
-          detail: "Zero wasted checks on idle 9,997",
-          metric: "O(3) work done",
-          progress: 45,
-          tone: "ok",
-        },
+        sceneId: "io-node-event-loop",
+        label: "3 · Event loop",
+        badge: "12–18s · Node.js Process diagram",
+        caption:
+          "Node.js uses 1 Main JS Thread running the Event Loop. It delegates thousands of waiting DB and HTTP sockets to the OS kernel using just tens of MB of RAM — no 8 MB idle thread stacks!",
+        mlCaption:
+          "Node.js-ൽ 1 Main JS Thread ആണ് Event Loop ഓടിക്കുന്നത്. ആയിരക്കണക്കിന് DB/API sockets-ന്റെ കാത്തിരിപ്പ് OS ഏറ്റെടുക്കുന്നതിനാൽ ചെറിയ RAM മാത്രം മതി.",
+        durationMs: 6000,
       },
       {
-        badge: "3 · Trap",
+        sceneId: "io-libuv-pool",
+        label: "4 · libuv pool",
+        badge: "18–24s · Hidden 4-thread pool",
         caption:
-          "Event loop wins on I/O wait, but one synchronous CPU loop stalls all 10,000 clients.",
-        left: {
-          title: "High RAM, survives CPU block",
-          detail: "1 slow thread blocks only 1 user",
-          metric: "Isolated stall",
-          progress: 100,
-          tone: "warn",
-        },
-        right: {
-          title: "Tiny RAM, watch CPU work!",
-          detail: "Offload heavy CPU to workers",
-          metric: "Fastest for I/O-bound",
-          progress: 100,
-          tone: "primary",
-        },
+          "Inside that SAME Node.js process sits a hidden 4-thread libuv sibling pool handling slow fs, crypto, dns.lookup, and zlib work off the main thread, sending callbacks back when done.",
+        mlCaption:
+          "അതേ Node.js process-നുള്ളിൽ തന്നെ 4 sibling threads ഉള്ള ഒരു libuv pool ഉണ്ട്. പതുക്കെയുള്ള fs, crypto, dns.lookup, zlib ജോലികൾ main thread നിർത്താതെ ഇവ ചെയ്യുന്നു.",
+        durationMs: 6000,
+      },
+      {
+        sceneId: "io-cpu-block-trap",
+        label: "5 · CPU trap",
+        badge: "24–30s · Heavy CPU freezes all users",
+        caption:
+          "One synchronous CPU loop (huge image resize or JSON.parse) blocks the Main JS Thread so every waiting user freezes! Fix: hand heavy CPU work to worker_threads sized to os.cpus().length.",
+        mlCaption:
+          "വലിയ JSON.parse അല്ലെങ്കിൽ image resize പോലെ ഒരു CPU-heavy ജോലി Main JS Thread-ൽ ഓടിയാൽ എല്ലാ users-ഉം freeze ആകും! പരിഹാരം: അത് worker_threads-ലേക്ക് മാറ്റുക.",
+        durationMs: 6000,
       },
     ],
   },
@@ -1752,9 +1849,9 @@ const FILE_SYSTEMS_ADV_CARD: StudyCard = {
     "Assuming write() returning success means data survived a power cut — without fsync(), data still sitting in the RAM page cache is lost.",
   guide: {
     whatIsIt:
-      "A system call (syscall) is a safe bridge where user code asks the privileged OS kernel to read disks or sockets. To stay fast, the OS keeps recently read or written file blocks in unused RAM called the page cache.",
+      "Your app runs inside safe user mode (cannot touch SSD hardware directly), while the OS runs inside privileged kernel mode. A syscall (system call) is the controlled doorway between the two. Inside kernel RAM sits the OS page cache — holding recently read or written 4 KB file blocks so repeat disk access skips the slow SSD completely.",
     whyItMatters:
-      "Reads right after writes look magically instant because of the page cache, yet power loss wipes unflushed pages. High syscall rates (reading 1 byte at a time) also burn CPU switching between user mode and kernel mode.",
+      "Reads right after writes feel magically instant because they hit RAM page cache (microseconds instead of milliseconds on SSD). Yet a sudden power cut wipes unflushed dirty pages, and reading 1 byte at a time burns CPU hopping across the user/kernel doorway millions of times.",
     thinkFirst: [
       {
         question: "Must this write survive a sudden power cut right after returning OK?",
@@ -1768,23 +1865,29 @@ const FILE_SYSTEMS_ADV_CARD: StudyCard = {
       },
     ],
     howItWorks: [
-      "App invokes write() — CPU switches from user mode into kernel mode (syscall).",
-      "Kernel copies bytes into RAM page cache and marks the page dirty.",
-      "Kernel returns immediately so your app feels instant.",
-      "Later, OS flushes dirty pages to SSD in the background — unless you call fsync() first.",
-      "Future reads hit the page cache in RAM until memory pressure evicts it.",
+      "App calls write() — CPU switches safely from user mode into kernel mode (syscall).",
+      "Kernel copies bytes into RAM page cache and marks that 4 KB page dirty.",
+      "Kernel returns OK right away so your app feels instant.",
+      "Later, Linux flushes dirty pages to SSD in the background — unless you call fsync() first.",
+      "Future reads hit that warm page cache in RAM until memory pressure evicts cold pages.",
+      "Who decides? Your app decides chunk size and when crash safety demands fsync(); the OS kernel automatically manages the RAM page cache (evicting cold pages when apps need memory) and schedules background SSD flushes.",
     ],
     wordsToKnow: [
       { term: "System call (syscall)", plain: "Formal request from your app to the OS kernel." },
-      { term: "Page cache", plain: "OS RAM buffer holding recently used disk blocks." },
+      { term: "Page cache", plain: "OS RAM buffer holding recently used 4 KB disk blocks." },
       { term: "fsync()", plain: "Command forcing dirty RAM pages to persist physically on disk." },
     ],
     realWorldUse:
-      "Postgres Write-Ahead Log (WAL) durability, Kafka relying directly on OS page cache for blazing throughput, and buffered file streams.",
+      "Real example — Linux disk read caching (plus Postgres & Kafka): When your server reads a 100 MB log file for the first time on Linux, the kernel fetches those 4 KB blocks from the slow SSD into free RAM (the page cache). Read the same file again a second later — even from a brand-new process — and Linux hands it straight from RAM in microseconds without touching the SSD (this is why Linux free -h shows buff/cache using extra RAM — it is not wasted, Linux releases it instantly when an app needs memory). That is why Kafka skips building a giant Java cache and relies directly on Linux page cache plus sendfile(), while Postgres calls fsync() on its WAL diary so confirmed payments survive a sudden power cut.",
     edgeCases: [
-      "Power loss before fsync() loses acknowledged writes sitting only in the RAM page cache.",
-      "Page cache warming vs cold restart: a freshly booted DB server feels slow until hot indexes warm back into page cache.",
-      "Excessive tiny syscalls hurt throughput due to repeated user-to-kernel mode switches and TLB overhead.",
+      "Power loss before fsync() (receipt left in the inbox, not the safe): Picture tossing a bank deposit slip into an open inbox and saying 'Saved!' — a fire hits before anyone locks it in the safe. In code, write() returning OK only copied bytes into volatile RAM page cache, so a sudden power cut loses the last few seconds of acknowledged writes. Fix: call fsync() before replying OK on data you can never afford to lose.",
+      "Cold cache vs warm cache (first coffee after a blackout): Picture a cafe just turning its espresso machine back on — the first latte takes forever, the next hundred fly out. In code, right after a DB server restarts, its Linux page cache is empty (cold), so queries hit slow SSD and latency spikes until hot indexes warm back into RAM. Fix: expect slower restarts, ramp traffic in gradually, or pre-warm hot files.",
+      "Tiny syscalls (carrying sand one grain at a time): Picture moving a pile of sand one grain per trip through a security gate. In code, calling read(1 byte) millions of times forces millions of slow user mode to kernel mode switches, pegging CPU in kernel (%sys) time even for cached files. Fix: buffer reads and writes into larger chunks (like 64 KB) so one syscall carries lots of bytes.",
+    ],
+    seniorEdgeCases: [
+      "Double caching & O_DIRECT (keeping two copies of the same book): Databases like Postgres manage their own RAM buffer pool, so reading files through the normal OS page cache keeps a second duplicate copy in kernel RAM (double caching). Some storage engines open files with O_DIRECT to bypass page cache and manage eviction directly.",
+      "Zero-copy sendfile() (handing the box straight out the window): Serving a static file normally copies bytes from SSD to kernel page cache, into your app's user space, back to a kernel socket buffer, and out the network card. Linux sendfile() streams bytes straight from page cache to the socket with zero user-space copy — letting Nginx and Kafka push gigabytes per second on modest CPUs.",
+      "fsync() on file vs parent directory (saved the letter, forgot the address book): Calling fsync() on a brand-new file persists its bytes, but if the parent directory's inode entry was not flushed yet, a power cut can make the file vanish on reboot. Crash-safe storage engines also fsync() the parent directory after creating or renaming files.",
     ],
     codeExample: {
       language: "js",
@@ -1836,8 +1939,8 @@ return { committed: true };`,
           "A financial ledger confirms a deposit after write() returns, then loses the last 2 seconds of deposits during a sudden power cut.",
         choices: [
           "Call fsync() before ACK",
-          "Increase process stack size",
-          "Switch to UDP sockets",
+          "Use O_DIRECT on read()",
+          "Increase OS page cache size",
         ],
         answer: "Call fsync() before ACK",
         why: "write() only reached the volatile RAM page cache; fsync() forces durable storage flush.",
@@ -1846,7 +1949,7 @@ return { committed: true };`,
         scenario:
           "A parser calls read(1 byte) 50 million times to scan a 50 MB file and pegs CPU in kernel (%sys) time.",
         choices: [
-          "Create a separate process per byte",
+          "Call madvise(SEQUENTIAL)",
           "Batch reads into 64 KB buffered chunks",
           "Call fsync() after every byte",
         ],
@@ -1903,13 +2006,13 @@ return { committed: true };`,
         oneLiner:
           "File എഴുതുമ്പോൾ OS ആദ്യം RAM-ലെ page cache-ൽ വേഗം വെക്കും. വൈദ്യുതി പോയാലും ഡാറ്റ നഷ്ടപ്പെടാതിരിക്കാൻ databases fsync() വിളിക്കുന്നു.",
         whatIsIt:
-          "User code-ൽ നിന്ന് OS kernel-ലേക്കുള്ള സുരക്ഷിത അപേക്ഷയാണ് system call. വേഗത കൂട്ടാൻ OS വായിച്ചതും എഴുതിയതുമായ disk blocks RAM-ൽ (page cache) സൂക്ഷിക്കുന്നു.",
+          "നിങ്ങളുടെ ആപ്പ് സുരക്ഷിതമായ user mode-ൽ ആണ് ഓടുന്നത് (SSD നേരിട്ട് തൊടാൻ പറ്റില്ല); OS privileged kernel mode-ലാണ്. ഈ രണ്ടിനും ഇടയിലുള്ള സുരക്ഷിത വാതിലാണ് syscall (system call). വേഗതയ്ക്കായി അടുത്തിടെ വായിച്ച/എഴുതിയ 4 KB ഫയൽ ബ്ലോക്കുകൾ OS kernel RAM-ലെ page cache-ൽ സൂക്ഷിക്കുന്നു.",
         whyItMatters:
-          "write() കഴിഞ്ഞ ഉടനെ read വേഗമാകുന്നത് page cache കാരണമാണ്, പക്ഷേ power cut വന്നാൽ flush ചെയ്യാത്ത ഡാറ്റ നഷ്ടപ്പെടും.",
+          "write() കഴിഞ്ഞ ഉടനെ വായന microseconds-ൽ കിട്ടുന്നത് page cache കാരണമാണ്; എന്നാൽ power cut വന്നാൽ flush ചെയ്യാത്ത dirty pages നഷ്ടപ്പെടും. 1 byte വീതം syscalls ചെയ്യുന്നത് user/kernel switching കാരണം CPU പാഴാക്കും.",
         analogy:
           "Page cache മേശപ്പുറത്തെ inbox പോലെയാണ്; fsync() എന്നാൽ അത് fireproof safe-ൽ പൂട്ടിവെക്കുന്നത് പോലെയാണ്.",
         realWorldUse:
-          "Postgres WAL durability ഉറപ്പാക്കൽ, ഉയർന്ന വേഗതയ്ക്ക് Kafka OS page cache ഉപയോഗിക്കൽ, buffered file streams.",
+          "യഥാർത്ഥ ഉദാഹരണം — Linux disk read caching (Postgres & Kafka): Linux-ൽ 100 MB log file ആദ്യം വായിക്കുമ്പോൾ SSD-ൽ നിന്ന് 4 KB blocks free RAM-ലേക്ക് (page cache) വരും. അടുത്ത നിമിഷം വേറൊരു process വായിച്ചാലും അത് SSD തൊടാതെ RAM-ൽ നിന്ന് microseconds-ൽ കിട്ടും (Linux free -h-ൽ buff/cache RAM പാഴല്ല — ആപ്പിന് വേണമെങ്കിൽ OS ഉടൻ വിട്ടുനൽകും). അതുകൊണ്ടാണ് Kafka വലിയ Java cache വെക്കാതെ Linux page cache + sendfile() ഉപയോഗിക്കുന്നത്; അതേസമയം power cut അതിജീവിക്കാൻ Postgres WAL-ൽ fsync() വിളിക്കുന്നു.",
         thinkFirst: [
           {
             question: "OK തിരികെ നൽകിയ ഉടൻ power cut വന്നാലും ഈ write നിലനിൽക്കണോ?",
@@ -1928,6 +2031,7 @@ return { committed: true };`,
           "വേഗതയ്ക്കായി kernel ഉടൻ തന്നെ return ചെയ്യുന്നു.",
           "പിന്നീട് OS background-ൽ dirty pages SSD-ലേക്ക് മാറ്റും — fsync() വിളിച്ചാൽ ഉടൻ flush ചെയ്യും.",
           "Memory നിറഞ്ഞ് മാറ്റുന്നത് വരെ ഭാവി വായനകൾ RAM page cache-ൽ നിന്ന് തന്നെ കിട്ടും.",
+          "ആരാണ് തീരുമാനിക്കുന്നത്? Chunk വലിപ്പവും എപ്പോൾ fsync() വേണമെന്നും നിങ്ങളുടെ ആപ്പാണ് തീരുമാനിക്കുന്നത്; page cache-ഉം background SSD flush-ഉം OS kernel സ്വയം നിയന്ത്രിക്കുന്നു.",
         ],
         wordsToKnow: [
           { term: "System call", plain: "App-ൽ നിന്ന് OS kernel-ലേക്കുള്ള അപേക്ഷ." },
@@ -1939,9 +2043,14 @@ return { committed: true };`,
         complexityOrCost: "Syscall: ~100–500 ns · Page cache hit: ~µs · fsync: ~ms",
         commonTrap: "write() വിജയിച്ചാൽ power cut-ൽ ഡാറ്റ സുരക്ഷിതമാണെന്ന് കരുതുന്നത്.",
         edgeCases: [
-          "fsync() നടത്തും മുൻപ് power പോയാൽ സമ്മതിച്ച writes നഷ്ടപ്പെടും.",
-          "DB restart ചെയ്ത ഉടൻ page cache തണുപ്പായതിനാൽ (cold) ആദ്യ queries slow ആകും.",
-          "വളരെ ചെറിയ syscalls കൂടുതൽ ആയാൽ user/kernel mode switch കാരണം CPU നഷ്ടപ്പെടും.",
+          "fsync()-ന് മുൻപ് power പോയാൽ (inbox-ൽ വെച്ച രസീത്): സേഫിൽ പൂട്ടാതെ inbox-ൽ വെച്ചത് പോലെ. write() RAM page cache-ൽ മാത്രമേ എത്തിയുള്ളൂ, power cut വന്നാൽ അവസാന സെക്കൻഡിലെ ഡാറ്റ നഷ്ടമാകും. പരിഹാരം: പ്രധാന ഡാറ്റയ്ക്ക് OK പറയും മുൻപ് fsync() വിളിക്കുക.",
+          "Cold cache vs warm cache (ആദ്യ കാപ്പിക്ക് സമയം കൂടുതൽ): DB restart ആയ ഉടൻ page cache തണുത്തതാകയാൽ (cold) queries SSD-യിൽ പോയി slow ആകും. പരിഹാരം: restart കഴിഞ്ഞ ഉടൻ traffic പതുക്കെ കയറ്റുക, പ്രധാന ഫയലുകൾ pre-warm ചെയ്യുക.",
+          "ചെറിയ syscalls (മണൽ ഒരു തരി വീതം കൊണ്ടുപോകുന്നത്): 1 byte വീതം വായിക്കുന്നത് ദശലക്ഷക്കണക്കിന് user/kernel switches ഉണ്ടാക്കി CPU (%sys) നിറയ്ക്കും. പരിഹാരം: 64 KB പോലുള്ള വലിയ chunks ആയി buffer ചെയ്ത് വായിക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "Double caching & O_DIRECT (ഒരേ പുസ്തകത്തിന്റെ രണ്ട് പകർപ്പ്): Postgres സ്വന്തം buffer pool വെക്കുമ്പോൾ OS page cache-ൽ രണ്ടാമതൊരു copy വരാം (double caching). ചില DBs O_DIRECT ഉപയോഗിച്ച് OS page cache ഒഴിവാക്കും.",
+          "Zero-copy sendfile(): സാധാരണ file അയക്കുമ്പോൾ data SSD → page cache → user space → socket എന്നിങ്ങനെ copy ചെയ്യണം. Linux sendfile() user space-ലേക്ക് copy ചെയ്യാതെ നേരിട്ട് socket-ലേക്ക് അയക്കുന്നു — Nginx-ഉം Kafka-ഉം വളരെ വേഗത്തിൽ പ്രവർത്തിക്കുന്നത് ഇങ്ങനെയാണ്.",
+          "ഫയൽ vs parent directory fsync(): പുതിയ ഫയലിന് fsync() ചെയ്താലും parent directory-യിലെ inode entry flush ചെയ്തില്ലെങ്കിൽ power cut-ൽ ഫയൽ കാണാതാകാം. Durable stores parent directory-യ്ക്കും fsync() വിളിക്കും.",
         ],
         interview: {
           howItIsAsked: [
@@ -1994,8 +2103,8 @@ return { committed: true };`,
           {
             scenario: "write() വിജയിച്ച ശേഷം power cut വന്നപ്പോൾ അവസാന 2 സെക്കന്റിലെ deposits നഷ്ടപ്പെട്ടു.",
             choices: [
-              "Increase process stack size",
-              "Switch to UDP sockets",
+              "Use O_DIRECT on read()",
+              "Increase OS page cache size",
               "Call fsync() before ACK",
             ],
             answer: "Call fsync() before ACK",
@@ -2006,7 +2115,7 @@ return { committed: true };`,
             choices: [
               "Batch reads into 64 KB buffered chunks",
               "Call fsync() after every byte",
-              "Create a separate process per byte",
+              "Call madvise(SEQUENTIAL)",
             ],
             answer: "Batch reads into 64 KB buffered chunks",
             why: "Buffering വഴി ദശലക്ഷക്കണക്കിന് user-to-kernel syscall switches ഒഴിവാക്കാം.",
@@ -2094,13 +2203,15 @@ const DNS_RESOLUTION_CARD: StudyCard = {
       { term: "CNAME", plain: "Alias pointing one domain name to another name." },
     ],
     realWorldUse:
-      "Geo-routing users to the nearest CDN edge, active-passive cloud failover, and verifying domain ownership for SSL certificates.",
+      "Real example — opening google.com or netflix.com: your laptop never knows Google's numeric address by heart. First Chrome checks its own saved cache, then asks your OS, then asks your ISP or 1.1.1.1 recursive resolver. If nobody has it saved yet, ONLY that resolver walks the hierarchy — Root points to .com TLD, .com TLD points to Google's authoritative server, and Google replies with its real IP plus a TTL (say 300 seconds). Notice the layers: browser, OS, and resolver are caches holding temporary copies, while Google's authoritative nameserver is the single real owner. Netflix uses low TTLs to steer users to the closest healthy CDN edge during outages.",
     edgeCases: [
-      "OS/browser/ISP caches ignoring very short TTLs (like 5 seconds).",
-      "NXDOMAIN negative caching: a typo queried before a record exists gets cached as 'missing' for minutes.",
-      "UDP 512-byte limit: oversized DNS answers (many records or DNSSEC) fall back to TCP.",
-      "CNAME chains add extra hops and cannot be placed at the zone apex (root example.com).",
-      "DNS timeout hangs much longer than instant connection refused.",
+      "Lowered TTL ignored by greedy caches: Imagine changing your phone number but friends keep reading an old printed contact card. Even if you set a 5-second TTL, some browsers, OSes, and ISP resolvers still keep the old IP longer. Fix: lower TTL (to 60s) hours or days BEFORE a server move.",
+      "Early typo sticks around (NXDOMAIN negative caching): Imagine knocking on a new shop before it opens and a guard puts a 'Does not exist' sign on your phone for 10 minutes. Visiting a subdomain before adding its DNS record caches NXDOMAIN so it stays broken even after you fix it. Fix: create DNS records first, or flush local cache and wait for the negative TTL to expire.",
+      "Slow DNS hangs longer than a dead server: Imagine calling a busy phonebook operator who never answers versus hearing an instant 'disconnected' tone. A bad DNS timeout freezes requests for seconds with zero helpful error. Fix: set explicit DNS/HTTP timeouts and monitor resolver latency.",
+    ],
+    seniorEdgeCases: [
+      "Big DNS replies fall back to TCP (512-byte limit & DNSSEC): Regular DNS lookups fit in one tiny UDP packet so they skip TCP's handshake. When a domain returns lots of records or large DNSSEC signatures past 512 bytes, the reply gets cut off (truncated) and the resolver retries over TCP — which breaks if a misconfigured firewall blocks TCP port 53.",
+      "CNAME chains & bare root domain trap (zone apex): Pointing a -> b -> c adds extra lookup hops and latency. Worse, standard DNS forbids putting a CNAME on the bare root domain (example.com) because it collides with MX email records. Fix: keep CNAME chains short and use provider ALIAS / ANAME flattening at the zone apex.",
     ],
     codeExample: {
       language: "bash",
@@ -2143,7 +2254,7 @@ api.example.com.  `,
       {
         scenario:
           "You created a new subdomain and hit it 1 minute before deploying DNS; now it still fails 5 minutes later.",
-        choices: ["CORS preflight", "NXDOMAIN negative caching", "TCP congestion"],
+        choices: ["CNAME chain loop", "NXDOMAIN negative caching", "DNSSEC signature mismatch"],
         answer: "NXDOMAIN negative caching",
         why: "Resolvers cache 'domain not found' answers too, delaying discovery until the negative TTL expires.",
       },
@@ -2207,7 +2318,7 @@ api.example.com.  `,
         analogy:
           "ആദ്യം നിങ്ങളുടെ ഫോൺ contacts (cache) നോക്കുന്നു, കിട്ടിയില്ലെങ്കിൽ city directory (root), പിന്നെ building manager (TLD), അവസാനം reception (authoritative) ചോദിക്കുന്നതുപോലെയാണ്.",
         realWorldUse:
-          "ഉപയോക്താവിനെ ഏറ്റവും അടുത്തുള്ള CDN edge-ലേക്ക് നയിക്കാനും, Cloud outage സമയത്ത് failover നടത്താനും, SSL certificate-ന് domain ഉടമസ്ഥത തെളിയിക്കാനും DNS ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — google.com അല്ലെങ്കിൽ netflix.com തുറക്കുമ്പോൾ: Google-ന്റെ IP നമ്പർ നിങ്ങളുടെ laptop-ന് നേരിട്ടറിയില്ല. ആദ്യം Chrome സ്വന്തം cache നോക്കും, പിന്നെ OS-നോടും ISP/1.1.1.1 resolver-നോടും ചോദിക്കും. അവിടെയുമില്ലെങ്കിൽ resolver മാത്രം Root → .com TLD → Google-ന്റെ authoritative server എന്നീ നിലകൾ നടന്ന് യഥാർത്ഥ IP-ഉം TTL സമയവും (ഉദാ: 300s) വാങ്ങും. ശ്രദ്ധിക്കുക: browser, OS, resolver എന്നിവ താൽക്കാലിക copy മാത്രം സൂക്ഷിക്കുന്ന caches ആണ്; authoritative nameserver ആണ് ഒരേയൊരു യഥാർത്ഥ ഉടമ. Netflix പോലുള്ള apps outage സമയത്ത് അടുത്തുള്ള CDN-ലേക്ക് വേഗം മാറാൻ DNS TTL ഉപയോഗിക്കുന്നു.",
         thinkFirst: [
           {
             question: "Migration അല്ലെങ്കിൽ വേഗത്തിലുള്ള failover വേണോ?",
@@ -2241,11 +2352,13 @@ api.example.com.  `,
         complexityOrCost: "Cache hit: ~0 ms · Cold lookup: ~20–100 ms",
         commonTrap: "DNS മാറ്റം ഉടൻ തന്നെ ലോകമെമ്പാടും ബാധിക്കുമെന്ന് കരുതുന്നത്.",
         edgeCases: [
-          "OS/browser/ISP cache ചിലപ്പോൾ ചെറിയ TTL (ഉദാ: 5s) അവഗണിക്കും.",
-          "NXDOMAIN negative caching തെറ്റായ മറുപടി മിനിറ്റുകളോളം cache ചെയ്യും.",
-          "512 byte-ൽ കൂടിയ UDP മറുപടി (DNSSEC / നിരവധി records) TCP-ലേക്ക് മാറും.",
-          "CNAME chain അധിക lookup hops ഉണ്ടാക്കും; zone apex-ൽ CNAME അനുവദിക്കില്ല.",
-          "DNS timeout ഉണ്ടായാൽ connection refused-നേക്കാൾ കൂടുതൽ നേരം request കുടുങ്ങി നിൽക്കും.",
+          "ചെറിയ TTL caches അവഗണിക്കുന്നത്: നിങ്ങൾ നമ്പർ മാറ്റിയാലും കൂട്ടുകാർ പഴയ ഡയറി നോക്കുന്നത് പോലെയാണ്. 5 സെക്കന്റ് TTL ഇട്ടാലും ചില browsers-ഉം ISP-കളും പഴയ IP കുറച്ചുനേരം കൂടി സൂക്ഷിക്കും. പരിഹാരം: server മാറ്റത്തിന് മണിക്കൂറുകൾക്ക് മുൻപേ TTL 60s ആയി കുറയ്ക്കുക.",
+          "തെറ്റായ 'ഇല്ല' മറുപടി cache ആകുന്നത് (NXDOMAIN): കട തുറക്കും മുൻപ് പോയി നോക്കിയാൽ 'ഇവിടെ കടയില്ല' എന്ന ബോർഡ് കുറച്ചുനേരം ഓർത്തിരിക്കും. DNS record ഇടും മുൻപ് subdomain തുറന്നാൽ record ചേർത്ത ശേഷവും കുറച്ചു മിനിറ്റ് പരാജയപ്പെടും. പരിഹാരം: record ആദ്യം ചേർക്കുക, അല്ലെങ്കിൽ cache flush ചെയ്ത് കാത്തിരിക്കുക.",
+          "DNS timeout കൂടുതൽ നേരം കുടുങ്ങുന്നത്: ഫോൺ എടുക്കാതെ ബെല്ലടിച്ചുകൊണ്ടിരിക്കുന്നത് പോലെയാണ്. Connection refused ഉടൻ അറിയാമെങ്കിലും DNS timeout വന്നാൽ request സെക്കന്റുകളോളം മരവിച്ചു നിൽക്കും. പരിഹാരം: കൃത്യമായ timeouts നൽകുക.",
+        ],
+        seniorEdgeCases: [
+          "വലിയ DNS മറുപടി TCP-ലേക്ക് മാറുന്നത് (512-byte limit & DNSSEC): ചെറിയ DNS മറുപടികൾ handshake ഒഴിവാക്കാൻ UDP-യിലാണ് പോകുന്നത്. എന്നാൽ കൂടുതൽ records അല്ലെങ്കിൽ DNSSEC ഒപ്പുകൾ കാരണം 512 bytes കഴിഞ്ഞാൽ resolver TCP port 53 വഴി വീണ്ടും ചോദിക്കും — firewall port 53 അടച്ചാൽ DNS തകരും.",
+          "CNAME chain-ഉം bare root domain പ്രശ്നവും (zone apex): a → b → c എന്നിങ്ങനെ aliases കൂട്ടിയാൽ അധിക സമയം നഷ്ടപ്പെടും. Bare root domain-ൽ (example.com) സാധാരണ CNAME ഇട്ടാൽ MX email records തകരും. പരിഹാരം: ALIAS / ANAME flattening ഉപയോഗിക്കുക.",
         ],
         interview: {
           howItIsAsked: [
@@ -2294,7 +2407,7 @@ api.example.com.  `,
         patternDrill: [
           {
             scenario: "Record ചേർക്കും മുൻപ് subdomain തുറന്നു നോക്കിയതിനാൽ 5 മിനിറ്റ് കഴിഞ്ഞിട്ടും കിട്ടുന്നില്ല.",
-            choices: ["NXDOMAIN negative caching", "TCP congestion", "CORS preflight"],
+            choices: ["NXDOMAIN negative caching", "DNSSEC signature mismatch", "CNAME chain loop"],
             answer: "NXDOMAIN negative caching",
             why: "'ഇല്ല' എന്ന മറുപടിയും resolver cache ചെയ്യും.",
           },
@@ -2355,6 +2468,7 @@ api.example.com.  `,
       {
         badge: "1 · Cache miss",
         caption: "Browser and OS caches miss, so the query goes to your recursive resolver.",
+        mlCaption: "Browser, OS cache-കളിൽ ഇല്ലാത്തതിനാൽ ചോദ്യം recursive resolver-ലേക്ക് പോകുന്നു.",
         activeNodeIds: ["client", "resolver"],
         activeEdgeIds: ["e1"],
         packet: { edgeId: "e1", label: "api.ex.com", tone: "primary" },
@@ -2364,6 +2478,7 @@ api.example.com.  `,
       {
         badge: "2 · Root -> TLD",
         caption: "Resolver asks Root where .com lives, then moves to the .com TLD server.",
+        mlCaption: ".com എവിടെയാണെന്ന് Resolver Root-നോട് ചോദിച്ച് TLD server-ലേക്ക് നീങ്ങുന്നു.",
         activeNodeIds: ["resolver", "root", "tld"],
         activeEdgeIds: ["e2", "e3"],
         packet: { edgeId: "e3", label: ".com?", tone: "warn" },
@@ -2388,6 +2503,7 @@ api.example.com.  `,
       {
         badge: "3 · Authoritative",
         caption: "Authoritative server replies with the IP address and TTL; every layer caches it.",
+        mlCaption: "Authoritative server IP നമ്പറും TTL-ഉം നൽകുന്നു; എല്ലാ തട്ടുകളും അത് cache ചെയ്യുന്നു.",
         activeNodeIds: ["auth", "client"],
         activeEdgeIds: ["e4", "e5"],
         packet: { edgeId: "e5", label: "93.184.x.x", tone: "ok" },
@@ -2460,12 +2576,15 @@ const TCP_UDP_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "TCP powers HTTP/1.1, HTTP/2, Postgres, Redis, and SSH. UDP powers Zoom/WebRTC video calls, online games, DNS queries, and HTTP/3 (QUIC).",
+      "Real example — WhatsApp text message vs WhatsApp voice/video call: Both run on top of the exact same IP internet layer, as sibling transport tools. A WhatsApp chat message uses TCP because losing one word or swapping sentence order ruins the message — TCP numbers every piece and resends lost ones. A WhatsApp video call uses UDP because freezing the call for 2 seconds to rescue one old frame feels terrible — dropping a tiny glitch and keeping live audio flowing beats waiting. The same split appears across the stack: HTTP/1.1, HTTP/2, Postgres, and Redis pick TCP; live games, DNS, and HTTP/3 (QUIC) pick UDP.",
     edgeCases: [
-      "SYN floods: attackers skip the final ACK to exhaust memory — fixed with SYN cookies.",
-      "TIME_WAIT exhaustion: opening and closing thousands of connections per second eats ephemeral ports — fix with keep-alive/pooling.",
-      "Half-open sockets after silent crashes/NAT drops: use TCP keep-alive, app heartbeats, and request timeouts.",
-      "High-RTT cost: 3-way handshake adds 1 RTT before HTTP bytes even begin.",
+      "Opening a brand new TCP socket on every API call (TIME_WAIT exhaustion): Imagine dialing, hanging up, and redialing a friend for every single sentence. Under heavy traffic, closed sockets linger briefly in TIME_WAIT and eat up all ephemeral ports. Fix: turn on HTTP keep-alive and reuse a connection pool.",
+      "High-RTT handshake delay: Imagine mailing a postcard to confirm someone is home before sending your real letter. On a 150 ms cross-ocean link, TCP's 3-way handshake costs 150 ms before a single API byte even leaves. Fix: reuse warm keep-alive sockets or use QUIC/HTTP/3.",
+      "Dead connections hanging silently (half-open sockets): Imagine talking into a phone after the other person's battery died without hanging up. A silent server crash or Wi-Fi/NAT drop leaves the socket looking open forever. Fix: enable TCP keep-alive, app heartbeats, and strict timeouts.",
+    ],
+    seniorEdgeCases: [
+      "Fake greeting flood (SYN flood): Attackers send millions of opening SYNs and never send the final ACK, hoping to fill the server's waiting queue memory. Fix: Linux enables SYN cookies — encoding state inside the reply number so zero memory is reserved until the real ACK arrives.",
+      "Tiny chat/API pause trap (Nagle's algorithm + delayed ACK): One TCP optimization waits briefly to bundle tiny writes, while the receiver waits briefly to bundle replies. Together on small interactive packets they can stall ~40 ms per call. Fix: set TCP_NODELAY (Node's default) on low-latency APIs.",
     ],
     codeExample: {
       language: "js",
@@ -2513,7 +2632,7 @@ http.get("http://internal-api.local/orders", { agent: keepAliveAgent }, (res) =>
       {
         scenario:
           "Live video call where showing a slightly blurry current frame beats pausing 2 seconds for an old packet.",
-        choices: ["TCP", "Long polling", "UDP (WebRTC)"],
+        choices: ["TCP", "HTTP/1.1 ordered stream", "UDP (WebRTC)"],
         answer: "UDP (WebRTC)",
         why: "Late video frames are useless — UDP avoids head-of-line retransmit stalls.",
       },
@@ -2576,7 +2695,7 @@ http.get("http://internal-api.local/orders", { agent: keepAliveAgent }, (res) =>
         analogy:
           "TCP ഒപ്പിട്ട് വാങ്ങുന്ന registered courier പോലെയാണ്. UDP വേഗത്തിൽ അയക്കുന്ന postcard പോലെയാണ് — ഒരെണ്ണം പോയാലും വീഡിയോ call നിർത്തില്ല.",
         realWorldUse:
-          "കൃത്യത വേണ്ട HTTP/1.1, HTTP/2, Postgres, Redis, SSH എന്നിവ TCP ഉപയോഗിക്കുന്നു. വേഗത പ്രധാനമായ Zoom/WebRTC video calls, online games, DNS, HTTP/3 (QUIC) എന്നിവ UDP ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — WhatsApp സന്ദേശം vs WhatsApp വീഡിയോ കോൾ: രണ്ടും ഒരേ IP നെറ്റ്‌വർക്കിന് മുകളിൽ ഓടുന്ന sibling transport രീതികളാണ്. WhatsApp text message TCP ഉപയോഗിക്കുന്നു — ഒരു വാക്ക് നഷ്ടപ്പെട്ടാലോ ക്രമം മാറിയാലോ അർത്ഥം തെറ്റുമെന്നതിനാൽ നഷ്ടപ്പെട്ടത് വീണ്ടും അയക്കുന്നു. WhatsApp വീഡിയോ കോൾ UDP ഉപയോഗിക്കുന്നു — പഴയൊരു frame കിട്ടാൻ 2 സെക്കന്റ് കോൾ നിൽക്കുന്നതിനേക്കാൾ, അത് വിട്ടുകളഞ്ഞ് live ശബ്ദം തുടരുന്നതാണ് നല്ലത്. അതുപോലെ API, Postgres, Redis എന്നിവയ്ക്ക് TCP-ഉം, online games, DNS, HTTP/3 (QUIC) എന്നിവയ്ക്ക് UDP-ഉം ഉപയോഗിക്കുന്നു.",
         thinkFirst: [
           {
             question: "ഒരു byte നഷ്ടപ്പെട്ടാൽ ഡാറ്റ തെറ്റുമോ?",
@@ -2608,10 +2727,13 @@ http.get("http://internal-api.local/orders", { agent: keepAliveAgent }, (res) =>
         complexityOrCost: "TCP setup: 1 RTT · UDP setup: 0 RTT",
         commonTrap: "Keep-alive ഇല്ലാതെ ആയിരക്കണക്കിന് TCP connections തുറന്ന് TIME_WAIT-ൽ port തീർക്കുന്നത്.",
         edgeCases: [
-          "SYN flood തടയാൻ SYN cookies ഉപയോഗിക്കുന്നു.",
-          "TIME_WAIT മൂലം ports തീരാതിരിക്കാൻ HTTP keep-alive / connection pooling ഉപയോഗിക്കുക.",
-          "Silent crash/NAT drop കഴിഞ്ഞുള്ള half-open socket അറിയാൻ heartbeat/timeout വേണം.",
-          "High-RTT network-ൽ 3-way handshake കാരണം HTTP bytes തുടങ്ങും മുൻപേ 1 RTT അധികം നഷ്ടപ്പെടും.",
+          "ഓരോ call-നും പുതിയ TCP കണക്ഷൻ (TIME_WAIT port തീരുന്നത്): ഓരോ വാചകത്തിനും ഫോൺ കട്ട് ചെയ്ത് വീണ്ടും വിളിക്കുന്നത് പോലെയാണ്. വലിയ traffic-ൽ അടച്ച sockets TIME_WAIT-ൽ കുടുങ്ങി ephemeral ports തീരും. പരിഹാരം: HTTP keep-alive ഉം connection pooling-ഉം ഓൺ ചെയ്യുക.",
+          "Handshake കാരണമുള്ള തുടക്ക താമസം (high RTT): കത്ത് അയക്കും മുൻപ് 'വീട്ടിലുണ്ടോ?' എന്ന് ചോദിച്ച് മറുപടി കാക്കുന്നത് പോലെ. ദൂരെയുള്ള സെർവറിലേക്ക് 1 RTT അധികം നഷ്ടപ്പെടും. പരിഹാരം: തുറന്ന sockets വീണ്ടും ഉപയോഗിക്കുക.",
+          "മറുപുറം അറിയാതെ മുറിയുന്നത് (half-open sockets): ചാർജ് തീർന്ന് ഫോൺ ഓഫായ ശേഷവും നിങ്ങൾ സംസാരിച്ചുകൊണ്ടിരിക്കുന്നത് പോലെയാണ്. Silent crash അല്ലെങ്കിൽ Wi-Fi/NAT drop വന്നാൽ socket തുറന്നിരിക്കുകയാണെന്ന് കരുതും. പരിഹാരം: TCP keep-alive, heartbeats, timeouts വയ്ക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "വ്യാജ SYN ആക്രമണം (SYN flood): Attackers അവസാന ACK അയക്കാതെ ലക്ഷക്കണക്കിന് SYN അയച്ച് server queue memory നിറയ്ക്കും. പരിഹാരം: SYN cookies — യഥാർത്ഥ ACK കിട്ടും വരെ server memory ഉപയോഗിക്കാതിരിക്കുന്ന രീതി.",
+          "ചെറിയ സന്ദേശങ്ങളിലെ ~40 ms തടസ്സം (Nagle's algorithm + delayed ACK): ചെറിയ packets ഒരുമിപ്പിച്ചയക്കാനും മറുപടികൾ കാത്തുനിർത്താനും ഉള്ള രണ്ട് TCP വിദ്യകൾ ഒരുമിച്ച് പ്രവർത്തിക്കുമ്പോൾ ചെറിയ API/chat calls മന്ദഗതിയിലാകാം. പരിഹാരം: low-latency API-കളിൽ TCP_NODELAY ഉപയോഗിക്കുക.",
         ],
         interview: {
           howItIsAsked: [
@@ -2662,7 +2784,7 @@ http.get("http://internal-api.local/orders", { agent: keepAliveAgent }, (res) =>
         patternDrill: [
           {
             scenario: "പഴയ frame-നായി കാത്തിരിക്കുന്നതിനേക്കാൾ പുതിയ frame കാണിക്കേണ്ട video call.",
-            choices: ["Long polling", "UDP (WebRTC)", "TCP"],
+            choices: ["HTTP/1.1 ordered stream", "UDP (WebRTC)", "TCP"],
             answer: "UDP (WebRTC)",
             why: "Retransmit stall ഒഴിവാക്കാൻ UDP ആണ് നല്ലത്.",
           },
@@ -2713,6 +2835,7 @@ http.get("http://internal-api.local/orders", { agent: keepAliveAgent }, (res) =>
       {
         badge: "1 · SYN",
         caption: "Client initiates with SYN and its starting sequence number (seq=100).",
+        mlCaption: "Client സ്വന്തം sequence number (seq=100) സഹിതം SYN അയച്ച് തുടക്കം കുറിക്കുന്നു.",
         activeNodeIds: ["client", "server"],
         activeEdgeIds: ["syn"],
         packet: { edgeId: "syn", label: "SYN", tone: "primary" },
@@ -2723,6 +2846,8 @@ http.get("http://internal-api.local/orders", { agent: keepAliveAgent }, (res) =>
         badge: "2 · SYN-ACK",
         caption:
           "Server acknowledges (ack=101) and sends its own starting sequence number (seq=500).",
+        mlCaption:
+          "Server ack=101 അറിയിക്കുകയും സ്വന്തം sequence number (seq=500) തിരികെ അയക്കുകയും ചെയ്യുന്നു.",
         activeNodeIds: ["server", "client"],
         activeEdgeIds: ["synack"],
         packet: { edgeId: "synack", label: "SYN-ACK", tone: "warn" },
@@ -2747,6 +2872,7 @@ http.get("http://internal-api.local/orders", { agent: keepAliveAgent }, (res) =>
       {
         badge: "3 · ESTABLISHED",
         caption: "Client sends ACK. Both sides now know packets flow cleanly in both directions.",
+        mlCaption: "Client ACK അയക്കുന്നു — ഇനി ഇരുവശത്തേക്കും ഡാറ്റ സുരക്ഷിതമായി ഒഴുകാം.",
         activeNodeIds: ["client", "server"],
         activeEdgeIds: ["ack"],
         packet: { edgeId: "ack", label: "ACK", tone: "ok" },
@@ -2824,13 +2950,15 @@ const HTTPS_TLS_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Automated Let's Encrypt TLS renewals, terminating HTTPS at Nginx/Cloudflare edge, and mTLS between microservices.",
+      "Real example — the banking HTTPS lock: When you open your bank's website on cafe Wi-Fi, notice how the layers stack like nested boxes: HTTP (your balance request) rides INSIDE the locked TLS tunnel, and TLS rides INSIDE TCP. First your browser inspects the bank's signed X.509 certificate (issued by a trusted CA) so nobody on the cafe Wi-Fi can pretend to be your bank. Next both sides use Diffie-Hellman once to agree on a temporary secret key. From then on, every password, cookie, and balance JSON is scrambled cheaply with fast symmetric AES-GCM/ChaCha20. Real teams automate free Let's Encrypt renewals, terminate HTTPS at Nginx/Cloudflare edge, and add mTLS between private microservices.",
     edgeCases: [
-      "Expired certificate or SAN mismatch (cert covers example.com but not api.example.com).",
-      "Missing intermediate cert chain: works in some desktop browsers that cache intermediates, fails in curl/Node/mobile.",
-      "TLS 1.2 (2 RTT) vs TLS 1.3 (1 RTT; 0-RTT risks replay attacks if used on POST/payment endpoints).",
-      "Client clock skew making a valid cert look expired or not-yet-valid.",
-      "Certificate pinning rollout risks: bricking old mobile apps when you rotate certs.",
+      "Expired certificate or wrong domain name (SAN mismatch): Imagine showing an expired passport or someone else's ID badge. If a cert only lists example.com and you serve api.example.com — or forgot auto-renewal — browsers slam a scary red warning across your site. Fix: automate renewals with Let's Encrypt and alert 30 days before expiry.",
+      "Device clock set wrong (clock skew): Imagine checking a valid ticket with a wristwatch set 2 years wrong. If a user's phone or a server clock drifts far off, a brand-new valid cert suddenly fails as 'expired' or 'not yet valid'. Fix: keep servers synced with NTP clock sync.",
+      "Works in Chrome but breaks in curl/Android (missing intermediate cert chain): Imagine handing a guard your employee badge without the letter proving who hired you. Desktop browsers sometimes fill in cached middle certs automatically, while curl, Node, and mobile apps reject the server. Fix: always configure the fullchain PEM, not just the leaf certificate.",
+    ],
+    seniorEdgeCases: [
+      "TLS 1.3 0-RTT shortcut replay risk: Repeat visitors can send encrypted data on packet zero to save 1 RTT, which sounds great until an attacker records and resends that packet (replay attack). Fix: allow 0-RTT strictly for safe idempotent GET reads — never on POST /pay or state-changing writes.",
+      "Hardcoded certificate pinning breaking mobile apps: Baking your exact cert fingerprint inside an iOS/Android app stops fake CAs, yet the day you rotate or auto-renew your cert, older app installs suddenly cannot talk to your API. Fix: pin backup keys or rely on normal CA validation unless you are a high-security bank app with a staged rollout plan.",
     ],
     codeExample: {
       language: "bash",
@@ -2870,7 +2998,11 @@ openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/
       {
         scenario:
           "Your new API works in Chrome but curl and Android fail with 'unable to verify the first certificate'.",
-        choices: ["Missing intermediate cert in chain", "CORS missing header", "TCP TIME_WAIT"],
+        choices: [
+          "Missing intermediate cert in chain",
+          "Wrong cipher suite order",
+          "Expired client clock (clock skew)",
+        ],
         answer: "Missing intermediate cert in chain",
         why: "Serve the fullchain PEM, not just the leaf certificate.",
       },
@@ -2937,7 +3069,7 @@ openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/
         analogy:
           "Courier-ന്റെ ID card (certificate) നോക്കി ഉറപ്പിച്ച്, ഒരു shared പൂട്ടിന്റെ കോഡ് പങ്കിട്ട് എല്ലാ ബോക്സുകളും വേഗത്തിൽ പൂട്ടി അയക്കുന്നതുപോലെയാണ്.",
         realWorldUse:
-          "Let's Encrypt auto-renewals, Nginx അല്ലെങ്കിൽ Cloudflare edge-ൽ HTTPS അവസാനിപ്പിക്കൽ (TLS termination), microservices തമ്മിലുള്ള mTLS എന്നിവയിൽ TLS വ്യാപകമായി ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — ബാങ്കിംഗ് വെബ്സൈറ്റിലെ HTTPS പൂട്ട്: കഫേ Wi-Fi-യിൽ നിങ്ങൾ ബാങ്ക് സൈറ്റ് തുറക്കുമ്പോൾ പാളികൾ പെട്ടികൾക്കുള്ളിലെ പെട്ടി പോലെയാണ്: നിങ്ങളുടെ HTTP ഡാറ്റ (password, balance) TLS എന്ന പൂട്ടിയ ടണലിനുള്ളിലും, TLS TCP-നുള്ളിലുമാണ് പോകുന്നത്. ആദ്യം browser ബാങ്കിന്റെ CA ഒപ്പിട്ട X.509 certificate പരിശോധിച്ച് വ്യാജന്മാരല്ലെന്ന് ഉറപ്പിക്കും. പിന്നീട് Diffie-Hellman വഴി ഇരുവശവും ഒരു രഹസ്യ key ഉണ്ടാക്കി, തുടർന്നുള്ള എല്ലാ ഡാറ്റയും വേഗതയുള്ള symmetric encryption (AES-GCM/ChaCha20) വഴി പൂട്ടി അയക്കും. യഥാർത്ഥ പ്രോജക്ടുകളിൽ Let's Encrypt auto-renewals, Nginx/Cloudflare edge TLS termination, microservices തമ്മിലുള്ള mTLS എന്നിവ ഉപയോഗിക്കുന്നു.",
         thinkFirst: [
           {
             question: "Asymmetric-ൽ നിന്ന് symmetric-ലേക്ക് മാറുന്നത് എന്തുകൊണ്ട്?",
@@ -2972,11 +3104,13 @@ openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/
         complexityOrCost: "TLS 1.3: 1 RTT · TLS 1.2: 2 RTT",
         commonTrap: "എല്ലാ API ഡാറ്റയും asymmetric RSA ഉപയോഗിച്ച് encrypt ചെയ്യുന്നു എന്ന് കരുതുന്നത്.",
         edgeCases: [
-          "Expired certificate അല്ലെങ്കിൽ SAN mismatch (example.com cover ചെയ്യും പക്ഷേ api.example.com ഇല്ല).",
-          "Missing intermediate cert chain: desktop browser ചിലപ്പോൾ cached copy വെച്ച് ഓടും, പക്ഷേ curl/Node/mobile പരാജയപ്പെടും.",
-          "TLS 1.2 (2 RTT) vs TLS 1.3 (1 RTT; POST/payment-ൽ 0-RTT ഉപയോഗിച്ചാൽ replay risk).",
-          "Client clock skew കാരണം ശരിയായ cert വരെ expired ആയി കാണിക്കാം.",
-          "Certificate pinning ചെയ്താൽ പഴയ mobile apps-ൽ cert rotate ചെയ്യുമ്പോൾ app തകരാൻ സാധ്യതയുണ്ട്.",
+          "Certificate expire ആകുകയോ domain തെറ്റുകയോ ചെയ്യുന്നത് (SAN mismatch): കാലാവധി കഴിഞ്ഞ പാസ്പോർട്ട് അല്ലെങ്കിൽ മറ്റൊരാളുടെ ID കാണിക്കുന്നത് പോലെയാണ്. example.com മാത്രം ഉള്ള cert api.example.com-ൽ വെച്ചാൽ browser ചുവന്ന warning കാണിക്കും. പരിഹാരം: Let's Encrypt auto-renewal ഉം expiry alert-ഉം വയ്ക്കുക.",
+          "ഫോണിന്റെ സമയം തെറ്റുന്നത് (clock skew): രണ്ട് വർഷം തെറ്റിയ വാച്ച് നോക്കി ശരിയായ ടിക്കറ്റ് പരിശോധിക്കുന്നത് പോലെ. ഉപകരണത്തിലെ സമയം തെറ്റിയാൽ ശരിയായ cert വരെ expired ആയി കാണിക്കും. പരിഹാരം: servers-ൽ NTP clock sync ഓൺ ചെയ്യുക.",
+          "Chrome-ൽ ഓടും പക്ഷേ curl/Android-ൽ പരാജയപ്പെടും (missing intermediate cert chain): Desktop browsers ചിലപ്പോൾ പഴയ middle cert cache വെച്ച് ഓടും, എന്നാൽ curl, Node, mobile apps അത് തള്ളും. പരിഹാരം: leaf cert മാത്രം അല്ല, മുഴുവൻ fullchain PEM server-ൽ കൊടുക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "TLS 1.3 0-RTT replay risk: വീണ്ടും വരുന്ന users-ന് ആദ്യ packet-ൽ തന്നെ ഡാറ്റ അയച്ച് 1 RTT ലാഭിക്കാം. പക്ഷേ ഒരു attacker ആ packet വീണ്ടും അയച്ചാൽ (replay attack) payment രണ്ടുതവണ നടന്നേക്കാം. പരിഹാരം: 0-RTT സുരക്ഷിതമായ GET reads-ന് മാത്രം അനുവദിക്കുക, POST-ന് ഒരിക്കലും പാടില്ല.",
+          "Certificate pinning പഴയ mobile apps തകർക്കുന്നത്: App-ൽ cert വിരലടയാളം സ്ഥിരമായി എഴുതിവച്ചാൽ, നിങ്ങൾ cert rotate ചെയ്യുന്ന ദിവസം പഴയ app versions API-യുമായി ബന്ധപ്പെടാൻ കഴിയാതെ നിലയ്ക്കും. പരിഹാരം: backup keys pin ചെയ്യുക അല്ലെങ്കിൽ സാധാരണ CA പരിശോധന ഉപയോഗിക്കുക.",
         ],
         interview: {
           howItIsAsked: [
@@ -3027,7 +3161,11 @@ openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/
           {
             scenario:
               "Chrome-ൽ ഓടുന്നു, പക്ഷേ curl-ലും Android-ലും 'unable to verify the first certificate' വരുന്നു.",
-            choices: ["CORS missing header", "TCP TIME_WAIT", "Missing intermediate cert in chain"],
+            choices: [
+              "Wrong cipher suite order",
+              "Expired client clock (clock skew)",
+              "Missing intermediate cert in chain",
+            ],
             answer: "Missing intermediate cert in chain",
             why: "Fullchain PEM നൽകണം.",
           },
@@ -3083,6 +3221,7 @@ openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/
       {
         badge: "1 · ClientHello",
         caption: "Browser sends supported ciphers and its key share right on the first message.",
+        mlCaption: "ആദ്യ സന്ദേശത്തിൽ തന്നെ browser തനിക്കറിയാവുന്ന ciphers-ഉം key share-ഉം അയക്കുന്നു.",
         activeNodeIds: ["browser", "server"],
         activeEdgeIds: ["hello"],
         packet: { edgeId: "hello", label: "Hello + Key", tone: "primary" },
@@ -3093,6 +3232,8 @@ openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/
         badge: "2 · Cert & Key",
         caption:
           "Server sends its key share and signed cert chain. Browser verifies signature, SAN, and expiry.",
+        mlCaption:
+          "Server key share-ഉം certificate chain-ഉം അയക്കുന്നു; browser ഒപ്പും തീയതിയും പരിശോധിക്കുന്നു.",
         activeNodeIds: ["server", "browser"],
         activeEdgeIds: ["cert"],
         packet: { edgeId: "cert", label: "Cert + Share", tone: "warn" },
@@ -3118,6 +3259,7 @@ openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/
       {
         badge: "3 · Locked Pipe",
         caption: "Encrypted HTTP flows safely inside the symmetric tunnel after just 1 RTT.",
+        mlCaption: "ഒരു RTT കഴിഞ്ഞ് encrypted HTTP ഡാറ്റ സുരക്ഷിതമായ തുരങ്കത്തിലൂടെ ഒഴുകിത്തുടങ്ങുന്നു.",
         activeNodeIds: ["browser", "server"],
         activeEdgeIds: ["data"],
         packet: { edgeId: "data", label: "AES-GCM GET", tone: "ok" },
@@ -3194,13 +3336,16 @@ const HTTP_VERSIONS_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Caching hashed JS bundles for 1 year (immutable), returning 429 Retry-After on API rate limits, and serving mobile apps fast over lossy 4G using HTTP/3.",
+      "Real example — loading a YouTube or modern SaaS web page on mobile 4G: HTTP/1.1 and HTTP/2 run inside TCP, while HTTP/3 swaps in QUIC over UDP so a single lost packet on bumpy 4G only pauses that one thumbnail instead of freezing the whole page. Meanwhile caching headers do the heavy lifting: versioned JS/CSS files (like app.a8f3.js) get Cache-Control: public, immutable for a full year so repeat visits hit 0 servers; your personal watch history JSON gets Cache-Control: private plus an ETag so unchanged checks return a tiny 304; and overloaded APIs return 429 with Retry-After so apps back off politely.",
     edgeCases: [
-      "401 (unauthenticated) vs 403 (authenticated, forbidden).",
-      "307/308 preserve HTTP method; 301/302 historically rewrite POST to GET.",
-      "502 (bad upstream response) vs 503 (overloaded/unavailable) vs 504 (upstream timeout).",
-      "Missing Vary header leaking one origin's CORS or gzip copy to another client.",
-      "HTTP/2 still suffers TCP-level head-of-line blocking on packet loss — fixed by QUIC in HTTP/3.",
+      "Mixing up 401 vs 403: Imagine a security desk asking 'Who are you?' (401 — not logged in yet) versus saying 'I know you are an intern, you cannot delete the company database' (403 — logged in, no permission). Sending the wrong code breaks frontend auto-logout and retry flows. Fix: 401 for missing/expired login, 403 for missing role.",
+      "Accidentally caching private user data as public: Imagine posting one customer's printed bank statement on the lobby bulletin board for everyone to take. Putting Cache-Control: public on /api/me or /billing lets a shared CDN show User A's private data to User B. Fix: mark personal responses private or no-store.",
+      "301/302 quietly changing POST into GET: Imagine forwarding a signed parcel request and turning it into an empty question. Some older HTTP clients rewrite POST to GET after a 301/302 redirect, silently dropping your form body. Fix: use 307 (temporary) or 308 (permanent) whenever the method and body must stay intact.",
+    ],
+    seniorEdgeCases: [
+      "502 vs 503 vs 504 debugging: All three say 'server trouble' to users, yet point to completely different culprits. 502 Bad Gateway means the proxy received junk or a crash from the backend; 503 Service Unavailable means the backend is intentionally overloaded or in maintenance; 504 Gateway Timeout means the backend took too long and never replied in time.",
+      "Missing Vary header causing CDN mix-ups: If your server replies differently depending on Origin or Accept-Encoding (gzip vs br) without sending a Vary header, a shared CDN saves the first user's reply and hands it to everyone — causing random CORS errors or garbled bytes. Fix: always declare Vary: Origin and Vary: Accept-Encoding when output changes by header.",
+      "Why HTTP/2 still stalls on lossy 4G (TCP head-of-line blocking): HTTP/2 neatly mixes 10 image requests inside one single TCP pipe. Yet TCP insists on delivering every byte in strict order — so one lost packet stalls all 10 images until it is resent. HTTP/3 uses QUIC over UDP so each stream recovers independently.",
     ],
     codeExample: {
       language: "http",
@@ -3315,7 +3460,7 @@ res.json(currentUserBilling);`,
         analogy:
           "HTTP/1.1 ഒരു checkout line ആണ്. HTTP/2-ൽ എല്ലാവരും ഒരു line പങ്കിടുന്നു, പക്ഷേ ഒരാൾ വീണാൽ എല്ലാവരും നിൽക്കും. HTTP/3-ൽ ഓരോരുത്തർക്കും സ്വന്തം scooter ഉണ്ട്.",
         realWorldUse:
-          "Static JS/CSS bundles ഒരു വർഷം cache ചെയ്യാൻ (immutable), API rate limit-ന് 429 Retry-After നൽകാൻ, ദുർബലമായ mobile 4G-ൽ HTTP/3 ഉപയോഗിക്കാൻ എന്നിവയിൽ ഇത് സഹായിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — Mobile 4G-ൽ YouTube അല്ലെങ്കിൽ ഒരു modern SaaS web app തുറക്കുമ്പോൾ: HTTP/1.1 ഉം HTTP/2 ഉം TCP-നുള്ളിലാണ് ഓടുന്നത്, എന്നാൽ HTTP/3 QUIC (UDP) ഉപയോഗിക്കുന്നതിനാൽ ഒരു packet നഷ്ടപ്പെട്ടാൽ ആ ഒരു thumbnail മാത്രം നിൽക്കും — പേജ് മുഴുവൻ മരവിക്കില്ല. Caching headers സെർവർ ഭാരം കുറയ്ക്കുന്നു: app.a8f3.js പോലുള്ള versioned files 1 വർഷത്തേക്ക് Cache-Control: public, immutable ആയി വയ്ക്കുന്നു; നിങ്ങളുടെ personal profile JSON private ആക്കി ETag നൽകുന്നതിനാൽ മാറ്റമില്ലെങ്കിൽ ചെറിയ 304 മാത്രം വരും; rate limit എത്തിയാൽ 429 Retry-After അയക്കും.",
         thinkFirst: [
           {
             question: "ഈ ഡാറ്റ ഒരു login ചെയ്ത user-ന്റേത് മാത്രമാണോ?",
@@ -3347,11 +3492,14 @@ res.json(currentUserBilling);`,
         complexityOrCost: "ETag 304: ചെറിയ header · Cache hit: 0 origin calls",
         commonTrap: "Vary header മറക്കുന്നതും 401/403 മാറി ഉപയോഗിക്കുന്നതും.",
         edgeCases: [
-          "401 (login ചെയ്യാത്തത്) vs 403 (login ചെയ്തു പക്ഷേ അനുവാദമില്ല).",
-          "307/308 POST method നിലനിർത്തുന്നു; പഴയ 301/302 POST-നെ GET ആക്കിയേക്കാം.",
-          "502 (bad upstream reply) vs 503 (overloaded/unavailable) vs 504 (upstream timeout).",
-          "Vary header വിട്ടുപോയാൽ ഒരു origin-ന്റെ CORS അല്ലെങ്കിൽ gzip copy മറ്റൊരു client-ന് ചോരും.",
-          "HTTP/2 ഒരു TCP connection പങ്കിടുന്നതിനാൽ packet loss വന്നാൽ എല്ലാ streams-ഉം നിൽക്കും — HTTP/3 QUIC ഇത് പരിഹരിക്കുന്നു.",
+          "401-ഉം 403-ഉം മാറിപ്പോകുന്നത്: 'നിങ്ങൾ ആരാണ്?' (401 — login ചെയ്തിട്ടില്ല) എന്നതും 'നിങ്ങൾ intern ആണെന്ന് അറിയാം, പക്ഷേ delete ചെയ്യാൻ അനുമതിയില്ല' (403 — permission ഇല്ല) എന്നതും വ്യത്യസ്തമാണ്. തെറ്റിയാൽ auto-logout logic തകരും. പരിഹാരം: login ഇല്ലെങ്കിൽ 401, role ഇല്ലെങ്കിൽ 403.",
+          "Private ഡാറ്റ public ആയി cache ചെയ്യുന്നത്: ഒരാളുടെ ബാങ്ക് സ്റ്റേറ്റ്മെന്റ് ഓഫീസിലെ notice board-ൽ ഒട്ടിക്കുന്നത് പോലെയാണ്. /api/me അല്ലെങ്കിൽ billing-ന് Cache-Control: public നൽകിയാൽ CDN അത് മറ്റൊരാൾക്ക് കാണിച്ചുകൊടുക്കും. പരിഹാരം: personal responses-ന് private അല്ലെങ്കിൽ no-store നൽകുക.",
+          "301/302 redirect-ൽ POST മാറി GET ആകുന്നത്: ചില പഴയ clients 301/302 കാണുമ്പോൾ POST request-നെ GET ആക്കി മാറ്റി request body കളയും. പരിഹാരം: method-ഉം body-ഉം നിലനിർത്താൻ 307 (temporary) അല്ലെങ്കിൽ 308 (permanent) ഉപയോഗിക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "502 vs 503 vs 504 വേർതിരിച്ചറിയൽ: മൂന്നും error ആണെങ്കിലും കാരണങ്ങൾ വേറെയാണ്. 502 എന്നാൽ backend crash ആയി അല്ലെങ്കിൽ തെറ്റായ മറുപടി നൽകി; 503 എന്നാൽ overload അല്ലെങ്കിൽ maintenance; 504 എന്നാൽ backend സമയപരിധിക്കുള്ളിൽ മറുപടി നൽകിയില്ല (timeout).",
+          "Vary header മറന്നാൽ CDN തെറ്റായ copy നൽകുന്നത്: Origin അല്ലെങ്കിൽ Accept-Encoding അനുസരിച്ച് മറുപടി മാറുമ്പോൾ Vary header ഇല്ലെങ്കിൽ, CDN ആദ്യത്തെ user-ന്റെ മറുപടി എല്ലാവർക്കും കൊടുക്കും — അപ്പോൾ random CORS errors ഉണ്ടാകും. പരിഹാരം: Vary: Origin / Accept-Encoding വ്യക്തമാക്കുക.",
+          "HTTP/2-ലും 4G packet loss പ്രശ്നം: HTTP/2 പല requests ഒരു TCP pipe-ൽ അയക്കുമെങ്കിലും, ഒരു packet നഷ്ടപ്പെട്ടാൽ TCP ക്രമം ഉറപ്പാക്കാൻ എല്ലാ streams-ഉം പിടിച്ചുനിർത്തും. HTTP/3 QUIC (UDP) ഓരോ stream-ഉം സ്വതന്ത്രമാക്കി ഇത് പരിഹരിക്കുന്നു.",
         ],
         interview: {
           howItIsAsked: [
@@ -3457,6 +3605,7 @@ res.json(currentUserBilling);`,
       {
         badge: "1 · Start",
         caption: "Browser requests 4 assets together (Streams A, B, C, D) over one connection.",
+        mlCaption: "ഒരൊറ്റ കണക്ഷനിലൂടെ browser 4 ഫയലുകൾ (Streams A, B, C, D) ഒരുമിച്ച് ചോദിക്കുന്നു.",
         left: {
           title: "4 streams share 1 TCP pipe",
           detail: "All packets strictly ordered",
@@ -3475,6 +3624,8 @@ res.json(currentUserBilling);`,
       {
         badge: "2 · Packet lost",
         caption: "Packet #2 of Stream B drops on weak Wi-Fi. Notice which sibling streams stall.",
+        mlCaption:
+          "ദുർബലമായ Wi-Fi-യിൽ Stream B-യുടെ packet #2 പോയി — ഏതൊക്കെ streams നിന്നുപോകുന്നുവെന്ന് നോക്കൂ.",
         left: {
           title: "All 4 streams freeze",
           detail: "TCP holds A, C, D in buffer",
@@ -3510,6 +3661,7 @@ res.json(currentUserBilling);`,
       {
         badge: "3 · Recovered",
         caption: "HTTP/3 already painted 3 of 4 items while HTTP/2 waited for the single retry.",
+        mlCaption: "HTTP/2 ഒറ്റ packet കാത്തുനിന്നപ്പോൾ HTTP/3 4-ൽ 3 ഫയലുകളും ഇതിനകം കാണിച്ചുകഴിഞ്ഞു.",
         left: {
           title: "Resumes all after retry",
           detail: "Extra stall across every stream",
@@ -3582,13 +3734,15 @@ const REALTIME_PROTOCOLS_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "AI token streaming (ChatGPT/Claude use SSE), collaborative docs and Slack chat (WebSockets), and simple job-status pages (polling/SSE).",
+      "Real example — ChatGPT streaming tokens (SSE) vs Slack/WhatsApp Web chat (WebSockets): In ChatGPT, you submit one prompt and watch words stream strictly one way from server to browser. SSE fits perfectly because it rides plain HTTP, passes cleanly through proxies, and auto-reconnects with Last-Event-ID if Wi-Fi blinks. In live Slack chat or a multiplayer Figma board, both sides push tiny updates back and forth every second — that needs a full-duplex WebSocket upgraded from HTTP (101 Switching Protocols). For a rare background job like exporting a PDF, simple polling or SSE is plenty.",
     edgeCases: [
-      "Reconnect storms after deploys — always add exponential backoff + random jitter.",
-      "WebSocket auth: browsers cannot set custom Authorization headers on the upgrade request — use HttpOnly cookies or short-lived one-time tickets.",
-      "Idle timeouts at load balancers/proxies — send periodic heartbeats.",
-      "Scaling across multiple servers requires Redis Pub/Sub or a managed fan-out service.",
-      "SSE hits HTTP/1.1's ~6 connections-per-origin browser limit (fine over HTTP/2).",
+      "Reconnect storm right after a deploy: Imagine 50,000 people dialing a restaurant the exact second it reopens from a power cut — the phone lines instantly crash again. When your API restarts, every dropped WebSocket client reconnects at once unless you delay them randomly. Fix: add exponential backoff + random jitter.",
+      "Silent proxy idle drops: Imagine a hallway guard locking an open door because nobody walked through for 60 seconds. Load balancers (like Nginx or AWS ALB) quietly close idle SSE/WebSocket pipes. Fix: send lightweight heartbeats (ping/pong or SSE comment lines) every 20–30 seconds.",
+      "Memory leaks on closed browser tabs: Imagine leaving a kitchen timer ringing after the customer walked out. If your SSE/WebSocket route forgets to clear intervals or unsubscribe listeners when the socket closes, RAM leaks until the server crashes. Fix: always clean up inside req.on('close') or ws.on('close').",
+    ],
+    seniorEdgeCases: [
+      "Browser WebSocket authentication gap: Browser JavaScript cannot attach custom Authorization: Bearer headers to the WebSocket upgrade handshake. Sending long-lived JWTs in URL query strings leaks them into proxy logs. Fix: authenticate with HttpOnly SameSite cookies, or call a normal POST endpoint first to mint a short-lived single-use ticket.",
+      "Scaling across multiple servers & HTTP/1.1 connection cap: If User A connects to Server 1 and User B connects to Server 2, in-memory socket maps cannot message across machines — add Redis Pub/Sub fan-out. Also remember HTTP/1.1 caps browsers at ~6 open SSE streams per origin (opening 7 tabs stalls tab #7!), which HTTP/2 fixes automatically by sharing 1 pipe.",
     ],
     codeExample: {
       language: "js",
@@ -3701,7 +3855,7 @@ const REALTIME_PROTOCOLS_CARD: StudyCard = {
         analogy:
           "Long polling: 'റെഡിയായോ?' എന്ന് കാത്തിരിക്കുന്നത്. SSE: TV news ticker. WebSocket: രണ്ടു വശത്തുനിന്നും സംസാരിക്കാവുന്ന walkie-talkie.",
         realWorldUse:
-          "AI token streaming-ന് (ChatGPT/Claude) SSE, collaborative docs-നും Slack chat-നും WebSockets, ലളിതമായ job status-ന് polling/SSE എന്നിവയാണ് യഥാർത്ഥ apps ഉപയോഗിക്കുന്നത്.",
+          "യഥാർത്ഥ ഉദാഹരണം — ChatGPT token streaming (SSE) vs Slack/WhatsApp Web chat (WebSockets): ChatGPT-ൽ നിങ്ങൾ ഒരിക്കൽ ചോദ്യം അയച്ചാൽ മറുപടി server-ൽ നിന്ന് browser-ലേക്ക് ഒരു വഴിയായി ഒഴുകുന്നു. ഇതിന് സാധാരണ HTTP-ൽ ഓടുന്നതും Wi-Fi പോയാൽ Last-Event-ID വഴി സ്വയം reconnect ചെയ്യുന്നതുമായ SSE മികച്ചതാണ്. എന്നാൽ Slack chat അല്ലെങ്കിൽ Figma പോലുള്ള live apps-ൽ ഇരുവശത്തുനിന്നും സെക്കന്റിൽ പലവട്ടം സന്ദേശങ്ങൾ പോകുന്നതിനാൽ two-way WebSocket (101 Switching Protocols) വേണം. ചെറിയ job status പരിശോധിക്കാൻ polling/SSE മതിയാകും.",
         thinkFirst: [
           {
             question: "Client തുടർച്ചയായി server-ലേക്ക് messages തിരിച്ചു അയക്കണോ?",
@@ -3733,11 +3887,13 @@ const REALTIME_PROTOCOLS_CARD: StudyCard = {
         complexityOrCost: "WebSocket: stateful scaling · SSE: ലളിതമായ HTTP stream",
         commonTrap: "Backoff + jitter ഇല്ലാതെ reconnect ചെയ്ത് restart ആയ server വീണ്ടും തകർക്കുന്നത്.",
         edgeCases: [
-          "Deploy കഴിഞ്ഞുള്ള reconnect storm തടയാൻ exponential backoff + jitter നിർബന്ധമായും ചേർക്കുക.",
-          "Browser WS upgrade request-ൽ custom Authorization header വെക്കാൻ പറ്റില്ല — HttpOnly cookie അല്ലെങ്കിൽ ticket ഉപയോഗിക്കുക.",
-          "Load balancer/proxy idle connections മുറിക്കാതിരിക്കാൻ heartbeats (ping/pong) അയക്കുക.",
-          "പല servers-ൽ scale ചെയ്യാൻ Redis Pub/Sub പോലുള്ള fan-out layer വേണം.",
-          "HTTP/1.1-ൽ browser ഒരു origin-ന് ~6 SSE connections ആയി പരിമിതപ്പെടുത്തും (HTTP/2-ൽ ഈ പ്രശ്നമില്ല).",
+          "Deploy കഴിഞ്ഞുള്ള reconnect storm: കറന്റ് പോയി വന്ന ഉടൻ 50,000 പേർ ഒരുമിച്ച് ഹോട്ടലിലേക്ക് വിളിച്ചാൽ ഫോൺ ലൈൻ വീണ്ടും തകരുന്നതുപോലെ. Server restart ആകുമ്പോൾ എല്ലാ WebSocket clients-ഉം ഒരേ നിമിഷം reconnect ചെയ്യും. പരിഹാരം: exponential backoff ഉം random jitter-ഉം ചേർക്കുക.",
+          "Idle connections proxies മുറിക്കുന്നത്: 60 സെക്കന്റ് ആരും കടക്കാത്ത വാതിൽ കാവൽക്കാരൻ പൂട്ടുന്നതുപോലെ. Nginx അല്ലെങ്കിൽ load balancer നിശബ്ദമായ SSE/WebSocket pipes അടയ്ക്കും. പരിഹാരം: 20–30 സെക്കന്റിൽ ഒരിക്കൽ heartbeat (ping/pong) അയക്കുക.",
+          "Tab അടച്ചാലും timer ഓടിക്കൊണ്ടിരിക്കുന്നത് (memory leak): ഉപഭോക്താവ് ഇറങ്ങിപ്പോയിട്ടും അടുക്കളയിലെ അലാറം നിർത്താത്തതുപോലെ. Socket അടയ്ക്കുമ്പോൾ interval നിർത്താൻ മറന്നാൽ RAM നിറഞ്ഞ് server crash ആകും. പരിഹാരം: req.on('close') വഴി എല്ലാം വൃത്തിയാക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "Browser WebSocket auth പരിമിതി: WebSocket upgrade request-ൽ custom Authorization header ചേർക്കാൻ browser JS സമ്മതിക്കില്ല. Token URL query-യിൽ ഇട്ടാൽ proxy logs-ൽ ചോരും. പരിഹാരം: HttpOnly cookie അല്ലെങ്കിൽ POST വഴി എടുത്ത short-lived single-use ticket ഉപയോഗിക്കുക.",
+          "പല servers-ൽ scale ചെയ്യലും HTTP/1.1 ~6 connection പരിധിയും: Server 1-ലെ user-ന് Server 2-ലെ user-നെ മെസ്സേജ് അയക്കാൻ Redis Pub/Sub fan-out വേണം. കൂടാതെ HTTP/1.1-ൽ ഒരു origin-ന് ~6 SSE connections മാത്രമേ browser തുറക്കൂ — 7-ാം ടാബ് മരവിക്കും (HTTP/2 ഇത് പരിഹരിക്കുന്നു).",
         ],
         interview: {
           howItIsAsked: [
@@ -3834,6 +3990,7 @@ const REALTIME_PROTOCOLS_CARD: StudyCard = {
       {
         badge: "1 · Idle",
         caption: "Polling fires repeated empty requests and headers. SSE opens 1 quiet stream.",
+        mlCaption: "Polling ആവർത്തിച്ച് ഒഴിഞ്ഞ requests അയക്കുന്നു; SSE ഒരൊറ്റ ശാന്തമായ stream തുറക്കുന്നു.",
         left: {
           title: "Many empty GETs",
           detail: "Overhead & auth repeated",
@@ -3869,6 +4026,7 @@ const REALTIME_PROTOCOLS_CARD: StudyCard = {
         badge: "2 · Stream",
         caption:
           "When tokens generate, SSE pushes them instantaneously without waiting for the next poll tick.",
+        mlCaption: "Tokens തയ്യാറാകുന്ന നിമിഷം തന്നെ അടുത്ത poll കാത്തുനിൽക്കാതെ SSE അവ ഉടൻ എത്തിക്കുന്നു.",
         left: {
           title: "Delayed by poll interval",
           detail: "Extra latency + wasted CPU",
@@ -3888,6 +4046,8 @@ const REALTIME_PROTOCOLS_CARD: StudyCard = {
         badge: "3 · Disconnect",
         caption:
           "If Wi-Fi drops briefly, SSE auto-reconnects with Last-Event-ID while WebSockets need custom backoff.",
+        mlCaption:
+          "Wi-Fi മുറിഞ്ഞാൽ SSE Last-Event-ID വഴി സ്വയം ചേരും; WebSockets-ൽ custom retry എഴുതണം.",
         left: {
           title: "Manual retry loop",
           detail: "Easy to trigger poll storms",
@@ -3970,13 +4130,15 @@ const CORS_COOKIES_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Securing React SPAs talking to separate Fastify/Express API subdomains, and protecting cookie sessions in apps like SkillForge.",
+      "Real example — React frontend calling a Node API on another port: During local dev your React app runs at http://localhost:3000 and calls your Express/Fastify API at http://localhost:5000 (or in production, https://app.example.com calling https://api.example.com). Even though both belong to you, the browser counts a different port OR a different subdomain as a brand-new cross-origin! That is why Postman and curl return 200 OK while Chrome blocks the response until your API explicitly replies with Access-Control-Allow-Origin. Note the layer split: the browser enforces CORS to protect users from evil tabs; your server enforces authentication and permissions to stop hackers.",
     edgeCases: [
-      "api.example.com and app.example.com are DIFFERENT origins.",
-      "Wildcard * is strictly rejected when Access-Control-Allow-Credentials: true.",
-      "Dynamic origin reflection without Vary: Origin causes CDNs to poison cached headers.",
-      "SameSite=None requires Secure (HTTPS) — otherwise modern browsers drop the cookie.",
-      "CSRF attacks hit cookie-based APIs that skip SameSite=Lax/Strict or CSRF tokens.",
+      "Different port or subdomain triggers CORS: Imagine thinking two apartments in the same building share the exact same key. localhost:3000 vs localhost:5000 — and app.example.com vs api.example.com — are completely different origins to Chrome. Fix: add the exact frontend origin to your API's CORS allowlist (never ship localhost allowlists to production).",
+      "Wildcard star (*) breaks login cookies: Imagine writing 'Welcome EVERYONE' on a bank vault door — the browser guard refuses to hand over keys. Returning Access-Control-Allow-Origin: * alongside Allow-Credentials: true is strictly rejected by browsers. Fix: echo back the exact allowlisted origin instead of *.",
+      "Thinking CORS blocks curl, Postman, or hackers: Imagine locking a front screen door while leaving the side window wide open. Scripts, bots, and attackers never obey CORS — only browsers do. Fix: always enforce login tokens, role checks, and rate limits on your backend server.",
+    ],
+    seniorEdgeCases: [
+      "Dynamic Origin reflection without Vary: Origin: If your API reads req.headers.origin and echoes it back, a shared CDN saves Site A's CORS header and serves it to Site B — causing baffling intermittent failures or cache poisoning. Fix: always send Vary: Origin whenever Allow-Origin depends on the request.",
+      "SameSite=None trap & CSRF gaps on cookie APIs: Setting SameSite=None without Secure (HTTPS) makes modern browsers silently drop the cookie. Meanwhile cookie-authenticated APIs that skip SameSite=Lax/Strict (or CSRF tokens) let a malicious website submit hidden forms that ride the user's logged-in session cookie automatically.",
     ],
     codeExample: {
       language: "js",
@@ -4028,8 +4190,8 @@ res.setHeader("Access-Control-Allow-Credentials", "true");
         scenario:
           "An API fails with a CORS error in Chrome, yet curl from your terminal returns 200 OK.",
         choices: [
-          "TLS certificate pinning failed",
-          "HTTP/2 header compression mismatch",
+          "Missing HttpOnly cookie flag",
+          "SameSite=Strict rejected GET",
           "CORS is browser-enforced only",
         ],
         answer: "CORS is browser-enforced only",
@@ -4095,7 +4257,7 @@ res.setHeader("Access-Control-Allow-Credentials", "true");
         analogy:
           "Browser നിങ്ങളുടെ cookie സൂക്ഷിക്കുന്ന കാവൽക്കാരനാണ്. മറ്റൊരു site ചോദിച്ചാൽ, bank.com സമ്മതം (CORS) തന്നാലേ കാവൽക്കാരൻ ഡാറ്റ കൊടുക്കൂ.",
         realWorldUse:
-          "വേറെ subdomain-ൽ ഉള്ള Fastify/Express API-യുമായി React SPA സുരക്ഷിതമായി സംസാരിക്കാനും SkillForge പോലുള്ള apps-ൽ cookie session സംരക്ഷിക്കാനും ഇത് ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — React app മറ്റൊരു port-ലുള്ള Node API വിളിക്കുന്നത്: Dev സമയത്ത് React ഓടുന്നത് http://localhost:3000-ലും API ഓടുന്നത് http://localhost:5000-ലും ആയിരിക്കും (production-ൽ https://app.example.com → https://api.example.com). രണ്ടും നിങ്ങളുടെ തന്നെയാണെങ്കിലും port അല്ലെങ്കിൽ subdomain മാറിയാൽ browser അതിനെ cross-origin ആയി കാണും! അതുകൊണ്ടാണ് Postman/curl-ൽ 200 OK കിട്ടുമ്പോൾ Chrome മറുപടി തടയുന്നത് — API കൃത്യമായ Access-Control-Allow-Origin അയക്കും വരെ. വേർതിരിവ് ഓർക്കുക: CORS browser മാത്രം നടപ്പാക്കുന്ന ഉപയോക്തൃ സംരക്ഷണമാണ്; hackers-നെ തടയേണ്ടത് server-ലെ auth ആണ്.",
         thinkFirst: [
           {
             question: "Hackers-നെ API വിളിക്കുന്നതിൽ നിന്ന് തടയാനാണോ CORS?",
@@ -4131,11 +4293,13 @@ res.setHeader("Access-Control-Allow-Credentials", "true");
         complexityOrCost: "Preflight-ന് 1 അധിക OPTIONS RTT",
         commonTrap: "Allow-Credentials: true ഉള്ളപ്പോൾ * കൊടുക്കുന്നതും Vary: Origin മറക്കുന്നതും.",
         edgeCases: [
-          "api.example.com ഉം app.example.com ഉം വ്യത്യസ്ത origins ആണ്.",
-          "Access-Control-Allow-Credentials: true ഉള്ളപ്പോൾ wildcard * browser തള്ളും.",
-          "Dynamic origin തിരികെ നൽകുമ്പോൾ Vary: Origin മറന്നാൽ CDN cache leak ഉണ്ടാകും.",
-          "SameSite=None ഉപയോഗിക്കാൻ Secure (HTTPS) നിർബന്ധമാണ് — അല്ലെങ്കിൽ browser cookie തള്ളും.",
-          "SameSite=Lax/Strict അല്ലെങ്കിൽ CSRF token ഇല്ലാത്ത cookie APIs CSRF ആക്രമണത്തിന് ഇരയാകാം.",
+          "Port അല്ലെങ്കിൽ subdomain മാറിയാൽ CORS വരും: ഒരേ കെട്ടിടത്തിലെ രണ്ട് ഫ്ലാറ്റുകൾക്ക് ഒരേ താക്കോൽ മതിയെന്ന് കരുതുന്നതുപോലെ. localhost:3000 vs localhost:5000, app.example.com vs api.example.com എന്നിവ Chrome-ന് വ്യത്യസ്ത origins ആണ്. പരിഹാരം: കൃത്യമായ frontend origin API allowlist-ൽ ചേർക്കുക.",
+          "Login cookies ഉള്ളപ്പോൾ * പരാജയപ്പെടുന്നത്: 'ആർക്കും വരാം' എന്നെഴുതി ബാങ്ക് ലോക്കർ തുറക്കാൻ നോക്കുന്നതുപോലെ. Allow-Credentials: true ഉള്ളപ്പോൾ Access-Control-Allow-Origin: * browser തള്ളും. പരിഹാരം: * മാറ്റി കൃത്യമായ allowlisted origin നൽകുക.",
+          "CORS hackers-നെ തടയുമെന്ന് കരുതുന്നത്: മുൻവാതിൽ പൂട്ടിയിട്ട് ജനൽ തുറന്നിടുന്നതുപോലെ. curl, Postman, hackers CORS പാലിക്കില്ല — browser മാത്രമേ പാലിക്കൂ. പരിഹാരം: യഥാർത്ഥ auth, roles, rate limits എല്ലാം server-ൽ വയ്ക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "Vary: Origin ഇല്ലാതെ dynamic origin നൽകുന്നത്: Request Origin നോക്കി മറുപടി നൽകുമ്പോൾ Vary: Origin വിട്ടുപോയാൽ CDN ആദ്യത്തെ site-ന്റെ header മറ്റൊരു site-ന് കൊടുക്കും — അത് random errors-ഉം cache poisoning-ഉം ഉണ്ടാക്കും. പരിഹാരം: എപ്പോഴും Vary: Origin ചേർക്കുക.",
+          "SameSite=None trap-ഉം CSRF പ്രശ്നവും: Secure (HTTPS) ഇല്ലാതെ SameSite=None കൊടുത്താൽ പുതിയ browsers cookie തള്ളും. Cookie ഉപയോഗിക്കുന്ന API-കൾ SameSite=Lax/Strict അല്ലെങ്കിൽ CSRF token ഒഴിവാക്കിയാൽ മറ്റു sites-ന് user അറിയാതെ requests അയക്കാൻ കഴിഞ്ഞേക്കും.",
         ],
         interview: {
           howItIsAsked: [
@@ -4187,9 +4351,9 @@ res.setHeader("Access-Control-Allow-Credentials", "true");
           {
             scenario: "Chrome-ൽ CORS error, പക്ഷേ curl-ൽ 200 OK.",
             choices: [
-              "HTTP/2 header compression mismatch",
+              "SameSite=Strict rejected GET",
               "CORS is browser-enforced only",
-              "TLS certificate pinning failed",
+              "Missing HttpOnly cookie flag",
             ],
             answer: "CORS is browser-enforced only",
             why: "Browser മാത്രമേ CORS തടയൂ.",
@@ -4243,6 +4407,7 @@ res.setHeader("Access-Control-Allow-Credentials", "true");
         badge: "1 · Preflight",
         caption:
           "Because Content-Type: application/json is not a simple request, browser sends OPTIONS first.",
+        mlCaption: "application/json ആയതിനാൽ browser ആദ്യം OPTIONS preflight ചോദിച്ച് അനുമതി തേടുന്നു.",
         activeNodeIds: ["spa", "api"],
         activeEdgeIds: ["opt"],
         packet: { edgeId: "opt", label: "OPTIONS", tone: "warn" },
@@ -4252,6 +4417,7 @@ res.setHeader("Access-Control-Allow-Credentials", "true");
       {
         badge: "2 · Permission",
         caption: "API returns exact Origin, Allow-Credentials: true, and Vary: Origin.",
+        mlCaption: "API കൃത്യമായ Origin, Allow-Credentials: true, Vary: Origin എന്നിവ തിരികെ നൽകുന്നു.",
         activeNodeIds: ["api", "spa"],
         activeEdgeIds: ["allow"],
         packet: { edgeId: "allow", label: "204 Allow", tone: "primary" },
@@ -4277,6 +4443,7 @@ res.setHeader("Access-Control-Allow-Credentials", "true");
       {
         badge: "3 · Real Request",
         caption: "Now the browser sends the real POST and exposes the reply to JavaScript.",
+        mlCaption: "ഇനി browser യഥാർത്ഥ POST അയച്ച് മറുപടി JavaScript-ന് നൽകുന്നു.",
         activeNodeIds: ["spa", "api"],
         activeEdgeIds: ["post"],
         packet: { edgeId: "post", label: "POST JSON", tone: "ok" },
@@ -4364,12 +4531,15 @@ const URL_ENTER_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Debugging slow page loads in Chrome DevTools, configuring CDNs and HTTPS certificates, and understanding why API caching headers matter.",
+      "Real example — opening google.com or netflix.com from Enter to pixels: Picture nested layers rather than separate unrelated tricks. (1) Chrome checks its own cache and HSTS memory first. (2) DNS resolves google.com into an IP address (often a nearby city server). (3) TCP opens a reliable pipe (3-way handshake), then TLS locks it into HTTPS. (4) INSIDE that locked pipe, Chrome sends HTTP GET /. (5) A nearby CDN edge or origin replies 200 OK with HTML and links to CSS/JS. (6) Chrome builds DOM + CSSOM trees, runs JS, and paints pixels. On repeat visits, warm caches skip steps 2, 3, or full downloads!",
     edgeCases: [
-      "Cached DNS / HTTP response: repeat visits often skip network calls or validate with ETag / 304 Not Modified.",
-      "HTTP redirects (301/302) or HSTS upgrade (http -> https): adds an extra jump before the real page HTML loads.",
-      "Render-blocking CSS or heavy synchronous JS: delays first paint even after HTML finishes downloading.",
-      "CDN edge hit vs origin miss: static assets and cached HTML return fast from a nearby CDN server without reaching your main backend.",
+      "Second visit feels instant (warm cache + 304): Imagine keeping a photocopy of a menu on your fridge instead of walking back to the restaurant. Browser/DNS cache skips DNS lookup, and ETag lets the server reply with a tiny 304 Not Modified with zero HTML body. Fix: set smart Cache-Control + ETag headers so repeat visits stay fast.",
+      "Typing http:// triggers an extra redirect jump (HSTS): Imagine knocking on the wrong door and getting sent around the corner before entering. Typing plain http:// forces a 301/302 redirect to https:// unless your browser already memorized HSTS for that domain. Fix: enable HSTS headers so returning users skip straight to HTTPS.",
+      "HTML arrived fast yet screen stays blank (render-blocking assets): Imagine your parcel arrived in 1 second, yet the box is taped shut with heavy chains. Even when TTFB is 60 ms, large CSS files or synchronous JS in the head tag freeze painting until downloaded and executed. Fix: defer non-critical scripts and shrink CSS.",
+    ],
+    seniorEdgeCases: [
+      "Triage a slow page with TTFB vs First Paint: Open DevTools Network waterfall. High DNS/TLS time points to missing CDN or cold connections; high TTFB (time waiting for the first byte) points to a CDN cache miss or slow backend/DB query; fast TTFB followed by a white screen points to render-blocking CSS/JS or huge images.",
+      "Shaving cold round trips (preconnect & connection coalescing): Real apps like Google and Netflix use HTML preconnect / DNS prefetch hints to open TCP+TLS to media/API domains early. On HTTP/2 and HTTP/3, connection coalescing lets sibling subdomains sharing the same IP and certificate reuse one single open encrypted pipe.",
     ],
     codeExample: {
       language: "http",
@@ -4420,7 +4590,11 @@ Content-Type: text/html; charset=utf-8
       },
       {
         scenario: "TTFB is 60 ms, yet the user sees a blank white screen for 2 seconds.",
-        choices: ["TCP SYN flood", "Render-blocking CSS / heavy JS", "Missing TLS certificate"],
+        choices: [
+          "Slow DNS lookup (TTL expired)",
+          "Render-blocking CSS / heavy JS",
+          "Missing HTTP/2 server push",
+        ],
         answer: "Render-blocking CSS / heavy JS",
         why: "HTML already arrived — the browser is stalled parsing or executing assets before painting.",
       },
@@ -4480,7 +4654,7 @@ Content-Type: text/html; charset=utf-8
         analogy:
           "ഒരു parcel ഓർഡർ ചെയ്യുന്നതുപോലെയാണ്: phonebook-ൽ address നോക്കുക (DNS), വാതിലിൽ മുട്ടി ഉറപ്പാക്കുക (TCP + TLS), സാധനം ചോദിക്കുക (HTTP), മേശയിൽ തുറന്നു വെക്കുക (render).",
         realWorldUse:
-          "Chrome DevTools-ൽ slow page debug ചെയ്യാനും, CDNs ഉം HTTPS certificates-ഉം configure ചെയ്യാനും, API caching headers പ്രാധാന്യം മനസ്സിലാക്കാനും ഇത് ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — google.com അല്ലെങ്കിൽ netflix.com തുറക്കുന്നത് (Enter മുതൽ pixels വരെ): ഇത് പാളികൾ ഒന്നിനുള്ളിൽ ഒന്നായി പ്രവർത്തിക്കുന്ന യാത്രയാണ്. (1) Chrome ആദ്യം local cache-ഉം HSTS-ഉം നോക്കും. (2) DNS വഴി domain-ന്റെ അടുത്തുള്ള IP കണ്ടെത്തും. (3) TCP 3-way handshake വഴി pipe തുറന്ന് TLS വഴി പൂട്ടും. (4) ആ പൂട്ടിയ pipe-നുള്ളിലൂടെ HTTP GET / അയക്കും. (5) CDN അല്ലെങ്കിൽ origin 200 OK + HTML നൽകും. (6) Chrome DOM/CSSOM ഉണ്ടാക്കി JS ഓടിച്ച് screen-ൽ വരയ്ക്കും. രണ്ടാം തവണ വരുമ്പോൾ warm caches പല ഘട്ടങ്ങളും ഒഴിവാക്കി വേഗം കാണിക്കും!",
         thinkFirst: [
           {
             question: "Browser/DNS cache warm ആയ repeat visit ആണോ?",
@@ -4519,10 +4693,13 @@ Content-Type: text/html; charset=utf-8
         complexityOrCost: "Cold load: 3–5 round trips",
         commonTrap: "DNS, TCP, TLS വിട്ടു നേരെ HTTP request എന്ന് പറയുന്നത്.",
         edgeCases: [
-          "Cache hit / 304.",
-          "301/302 redirect അല്ലെങ്കിൽ HSTS upgrade.",
-          "Render-blocking CSS/JS.",
-          "CDN hit vs origin miss.",
+          "രണ്ടാം സന്ദർശനം വേഗത്തിൽ തുറക്കുന്നത് (cache + 304): വീണ്ടും ഹോട്ടലിൽ പോകാതെ ഫ്രിഡ്ജിലുള്ള മെനു കോപ്പി നോക്കുന്നതുപോലെ. Browser/DNS cache കാരണം DNS ഒഴിവാക്കും, ETag വഴി മാറ്റമില്ലെങ്കിൽ ചെറിയ 304 മാത്രം കിട്ടും. പരിഹാരം: ശരിയായ Cache-Control + ETag ഉപയോഗിക്കുക.",
+          "http:// അടിക്കുമ്പോൾ extra redirect വരുന്നത് (HSTS): തെറ്റായ വാതിലിൽ മുട്ടി വളഞ്ഞ വഴിയേ കയറുന്നതുപോലെ. HSTS ഇല്ലെങ്കിൽ plain http:// ആദ്യം 301/302 വഴി https://-ലേക്ക് തിരിച്ചുവിടും. പരിഹാരം: HSTS header ഓൺ ചെയ്യുക.",
+          "HTML വേഗം വന്നിട്ടും വെളുത്ത screen കാണിക്കുന്നത് (render-blocking CSS/JS): പാഴ്സൽ 1 സെക്കന്റിൽ എത്തിയെങ്കിലും വലിയ പൂട്ട് തുറക്കാൻ സമയം എടുക്കുന്നതുപോലെ. TTFB 60 ms ആയാലും വലിയ CSS അല്ലെങ്കിൽ sync JS പേജ് വരയ്ക്കുന്നത് തടയും. പരിഹാരം: scripts defer ചെയ്യുകയും CSS ചെറുതാക്കുകയും ചെയ്യുക.",
+        ],
+        seniorEdgeCases: [
+          "TTFB നോക്കി slow page കണ്ടുപിടിക്കുന്നത്: DevTools Network waterfall തുറക്കുക. DNS/TLS കൂടുതലാണെങ്കിൽ CDN അല്ലെങ്കിൽ cold connection പ്രശ്നം; TTFB കൂടുതലാണെങ്കിൽ CDN miss അല്ലെങ്കിൽ slow backend/DB query; HTML വേഗം വന്നിട്ട് white screen ആണെങ്കിൽ render-blocking CSS/JS.",
+          "ആദ്യ round trips കുറയ്ക്കൽ (preconnect & connection coalescing): Google/Netflix പോലുള്ള apps HTML-ൽ preconnect / DNS prefetch ഇട്ട് ആവശ്യമാകും മുൻപേ TCP/TLS തുറക്കും. HTTP/2-ലും HTTP/3-ലും ഒരേ IP/cert ഉള്ള subdomains ഒരേ കണക്ഷൻ പങ്കിടും (connection coalescing).",
         ],
         interview: {
           howItIsAsked: [
@@ -4579,7 +4756,11 @@ Content-Type: text/html; charset=utf-8
           },
           {
             scenario: "TTFB 60 ms, പക്ഷേ 2 സെക്കന്റ് വെളുത്ത screen.",
-            choices: ["Render-blocking CSS / heavy JS", "Missing TLS certificate", "TCP SYN flood"],
+            choices: [
+              "Render-blocking CSS / heavy JS",
+              "Missing HTTP/2 server push",
+              "Slow DNS lookup (TTL expired)",
+            ],
             answer: "Render-blocking CSS / heavy JS",
             why: "HTML എത്തിക്കഴിഞ്ഞു — CSS/JS paint തടയുകയാണ്.",
           },
@@ -4631,6 +4812,7 @@ Content-Type: text/html; charset=utf-8
         badge: "1 · Parse",
         caption:
           "Browser parses the URL, checks HSTS and local caches, and sees it needs the server's IP address.",
+        mlCaption: "Browser URL വായിച്ച് HSTS-ഉം local cache-ഉം നോക്കിയ ശേഷം IP വിലാസം തേടുന്നു.",
         activeNodeIds: ["browser"],
         activeEdgeIds: [],
         nodeStates: [{ id: "browser", tone: "primary", tag: "parse URL" }],
@@ -4640,6 +4822,7 @@ Content-Type: text/html; charset=utf-8
         badge: "2 · DNS",
         caption:
           "DNS resolver walks cache -> root -> TLD -> authoritative server to turn the hostname into an IP.",
+        mlCaption: "DNS resolver cache -> root -> TLD -> authoritative വഴി പേരിനെ IP ആക്കി മാറ്റുന്നു.",
         activeNodeIds: ["browser", "dns"],
         activeEdgeIds: ["e-dns"],
         packet: { edgeId: "e-dns", label: "query", tone: "primary" },
@@ -4667,6 +4850,7 @@ Content-Type: text/html; charset=utf-8
         badge: "3 · Handshake",
         caption:
           "Browser opens a TCP connection (SYN/SYN-ACK/ACK) and verifies the TLS certificate to encrypt traffic.",
+        mlCaption: "Browser TCP handshake നടത്തി TLS certificate ഉറപ്പാക്കി സുരക്ഷിത കണക്ഷൻ തുറക്കുന്നു.",
         activeNodeIds: ["dns", "tcp"],
         activeEdgeIds: ["e-tcp"],
         packet: { edgeId: "e-tcp", label: "SYN/TLS", tone: "warn" },
@@ -4677,6 +4861,7 @@ Content-Type: text/html; charset=utf-8
         badge: "4 · Request",
         caption:
           "Over the encrypted tunnel, the browser sends GET / with headers and cookies to the CDN or origin.",
+        mlCaption: "സുരക്ഷിത തുരങ്കത്തിലൂടെ browser GET / request CDN അല്ലെങ്കിൽ origin-ലേക്ക് അയക്കുന്നു.",
         activeNodeIds: ["tcp", "server"],
         activeEdgeIds: ["e-http"],
         packet: { edgeId: "e-http", label: "GET /", tone: "primary" },
@@ -4687,6 +4872,7 @@ Content-Type: text/html; charset=utf-8
         badge: "5 · Response",
         caption:
           "Server streams back 200 OK with HTML, caching headers, and links to CSS/JS assets.",
+        mlCaption: "Server HTML, caching headers, CSS/JS ലിങ്കുകൾ എന്നിവയുമായി 200 OK നൽകുന്നു.",
         activeNodeIds: ["server", "render"],
         activeEdgeIds: ["e-resp"],
         packet: { edgeId: "e-resp", label: "HTML", tone: "ok" },
@@ -4714,6 +4900,7 @@ Content-Type: text/html; charset=utf-8
         badge: "6 · Render",
         caption:
           "Browser builds DOM + CSSOM, runs JS, lays out elements, and paints the page on screen.",
+        mlCaption: "Browser DOM + CSSOM ഉണ്ടാക്കി JS ഓടിച്ച് പേജ് സ്ക്രീനിൽ വരയ്ക്കുന്നു.",
         activeNodeIds: ["render", "browser"],
         activeEdgeIds: ["e-paint"],
         packet: { edgeId: "e-paint", label: "frame", tone: "ok" },
@@ -4777,11 +4964,15 @@ const PROXIES_CDNS_ADV_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Cloudflare CDN, Nginx/Envoy ingress controllers, and corporate outbound forward proxies.",
+      "Real example — YouTube videos & Cloudflare CDN: Notice how forward and reverse proxies stand on opposite sides of the internet. A corporate forward proxy sits in front of employee laptops (hiding/filtering outbound calls). Cloudflare and YouTube edge POPs are reverse proxies sitting in front of backend servers! When you watch a YouTube video from India, Anycast BGP routes your laptop to a nearby Mumbai/Chennai edge POP instead of crossing oceans to California. That edge terminates TLS, checks its cache, and fetches misses from the origin server over warm pooled TCP links so TCP slow-start does not stall every new viewer.",
     edgeCases: [
-      "Cold TCP slow-start penalizing large initial HTML payloads.",
-      "Origin shield protecting DBs during CDN cache purges or thundering-herd misses.",
-      "BGP Anycast flapping if a healthy POP temporarily shifts route mid-TCP session (QUIC connection IDs handle IP/path shifts better).",
+      "Mixing up forward proxy vs reverse proxy: Imagine a personal assistant who runs out to buy coffee for you (forward proxy — stands with the client) versus a company lobby receptionist who checks visitors and directs them to the right floor (reverse proxy — stands with the servers). Fix: ask 'whose IP/rules is it guarding — the user or the backend?'.",
+      "Cold TCP slow-start making the first request sluggish: Imagine merging onto an empty highway slowly before stepping on the gas. Every brand-new TCP connection starts with a tiny congestion window (~10 packets) and doubles per RTT — making short unpooled calls slower than expected. Fix: keep warm keep-alive pools between proxies/CDNs and your origin.",
+      "Users seeing old code right after a deploy (stale CDN cache): Imagine handing out yesterday's printed newspaper until someone remembers to swap the stack. Cached JS/CSS or HTML keeps serving old bytes until the TTL ends. Fix: put content hashes in filenames (app.a8f3.js) and purge CDN paths only for HTML.",
+    ],
+    seniorEdgeCases: [
+      "Cache purge thundering herd (origin shield + request coalescing): If you purge a viral homepage across 100 global CDN POPs at the exact same second, all 100 miss simultaneously and crush your origin database. Fix: place an origin shield (one regional cache tier) in front of origin and enable request coalescing so 1,000 identical misses trigger 1 single backend fetch.",
+      "BGP Anycast route shifts breaking active TCP sessions: If an internet router changes which POP owns an Anycast IP mid-download, the new POP does not recognize the old TCP connection and resets it. Fix: HTTP/3 (QUIC) identifies sessions with a random Connection ID rather than IP alone, surviving route shifts seamlessly.",
     ],
     codeExample: {
       language: "nginx",
@@ -4841,7 +5032,7 @@ server {
         scenario:
           "After purging a popular homepage across 80 CDN POPs, all 80 miss simultaneously and overwhelm the origin server.",
         choices: [
-          "Switch to HTTP/1.1",
+          "Switch to L4 pass-through proxy",
           "Raise client DNS TTL",
           "Add CDN origin shield + coalescing",
         ],
@@ -4901,7 +5092,7 @@ server {
         analogy:
           "Forward proxy നിങ്ങൾക്കായി സാധനം വാങ്ങാൻ പോകുന്ന സഹായി. Reverse proxy കെട്ടിടത്തിന്റെ lobby receptionist.",
         realWorldUse:
-          "Cloudflare CDN edge caching, Nginx/Envoy ingress controllers, കമ്പനികളുടെ outbound forward proxies എന്നിവയിൽ ഇത് ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — YouTube വീഡിയോയും Cloudflare CDN-ഉം: Forward proxy-ഉം reverse proxy-ഉം ഇന്റർനെറ്റിന്റെ രണ്ടറ്റങ്ങളിലാണ്. ഓഫീസ് forward proxy നിങ്ങളുടെ laptop-ന് മുന്നിൽ നിന്ന് outbound traffic നിയന്ത്രിക്കുന്നു. Cloudflare/YouTube edge POPs servers-ന് മുന്നിൽ നിൽക്കുന്ന reverse proxies ആണ്! നിങ്ങൾ ഇന്ത്യയിൽ നിന്ന് YouTube കാണുമ്പോൾ Anycast BGP നിങ്ങളെ അമേരിക്കയിലേക്ക് വിടാതെ അടുത്തുള്ള Mumbai/Chennai edge POP-ലേക്ക് അയക്കും. അവിടെ TLS തുറന്ന് cache നോക്കും; ഇല്ലെങ്കിൽ warm pooled TCP connection വഴി origin-ൽ നിന്ന് കൊണ്ടുവന്ന് slow-start കാലതാമസം ഒഴിവാക്കും.",
         thinkFirst: [
           {
             question: "Proxy users-ന് മുന്നിലാണോ (outbound) അതോ servers-ന് മുന്നിലാണോ (inbound)?",
@@ -4929,9 +5120,13 @@ server {
         complexityOrCost: "Warm socket slow-start ഒഴിവാക്കുന്നു",
         commonTrap: "Forward proxy-ഉം reverse proxy-ഉം മാറിപ്പോകുന്നത്.",
         edgeCases: [
-          "വലിയ ആദ്യ HTML-ൽ cold TCP slow-start വേഗത കുറയ്ക്കും.",
-          "CDN cache purge സമയത്ത് origin shield DB-യെ രക്ഷിക്കുന്നു.",
-          "BGP Anycast route മാറിയാൽ TCP connection മുറിയാം (QUIC ഇതിൽ മികച്ചതാണ്).",
+          "Forward proxy-ഉം reverse proxy-ഉം മാറിപ്പോകുന്നത്: നിങ്ങൾക്കായി പുറത്തുപോയി സാധനം വാങ്ങുന്ന സഹായിയാണ് forward proxy (client-നോടൊപ്പം). കെട്ടിടത്തിലെ visitors-നെ സ്വീകരിച്ച് ശരിയായ floor-ലേക്ക് വിടുന്ന receptionist ആണ് reverse proxy (server-നോടൊപ്പം). പരിഹാരം: ആരെയാണ് അത് സംരക്ഷിക്കുന്നത് എന്ന് ചോദിക്കുക.",
+          "Cold TCP slow-start കാരണം ആദ്യ request മന്ദഗതിയിലാകുന്നത്: ഒഴിഞ്ഞ highway-ൽ പതുക്കെ വേഗത കൂട്ടുന്നത് പോലെയാണ്. പുതിയ TCP connection ചെറിയ congestion window (~10 packets) വെച്ച് തുടങ്ങി ഓരോ RTT-ലും ഇരട്ടിയാക്കും. പരിഹാരം: proxy/CDN-നും origin-നും ഇടയിൽ warm keep-alive pools സൂക്ഷിക്കുക.",
+          "Deploy കഴിഞ്ഞിട്ടും users പഴയ code കാണുന്നത് (stale CDN cache): പുതിയ പത്രം വന്നിട്ടും ഇന്നലത്തെ പത്രം കൊടുക്കുന്നതുപോലെ. TTL തീരും വരെ CDN പഴയ JS/CSS നൽകും. പരിഹാരം: filenames-ൽ hash (app.a8f3.js) ചേർക്കുക, HTML മാത്രം purge ചെയ്യുക.",
+        ],
+        seniorEdgeCases: [
+          "Cache purge കഴിഞ്ഞുള്ള thundering herd (origin shield + request coalescing): 100 CDN POPs-ലെ homepage cache ഒരേ നിമിഷം purge ചെയ്താൽ 100 എണ്ണവും ഒരേസമയം origin DB-യെ ഇടിക്കും. പരിഹാരം: origin shield (ഒരു regional cache) ഉം request coalescing-ഉം ഉപയോഗിച്ച് 1,000 misses-നെ 1 backend call ആക്കുക.",
+          "BGP Anycast route മാറിയാൽ TCP connection മുറിയുന്നത്: Download നടക്കുമ്പോൾ router മറ്റൊരു POP-ലേക്ക് വഴി മാറ്റിയാൽ പഴയ TCP session അറിയാത്തതിനാൽ അത് reset ആകും. പരിഹാരം: HTTP/3 (QUIC) IP-ക്ക് പകരം Connection ID ഉപയോഗിക്കുന്നതിനാൽ വഴി മാറിയാലും തുടരും.",
         ],
         interview: {
           howItIsAsked: [
@@ -4993,7 +5188,7 @@ server {
             choices: [
               "Raise client DNS TTL",
               "Add CDN origin shield + coalescing",
-              "Switch to HTTP/1.1",
+              "Switch to L4 pass-through proxy",
             ],
             answer: "Add CDN origin shield + coalescing",
             why: "Origin shield ഒരു tier വഴി misses ഒരുമിപ്പിച്ച് origin-നെ രക്ഷിക്കുന്നു.",
@@ -5096,12 +5291,15 @@ const SQL_FLUENCY_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Fetching the latest order per customer, computing 7-day rolling revenue dashboards, and SkillForge's Monday-Sunday study analytics.",
+      "Real example — SkillForge analytics & ecommerce order history: Imagine loading a customer dashboard showing each user's latest order AND their running lifetime spend. Doing this in JavaScript loops fires 1 query for users plus 100 extra queries for orders (slow N+1 latency). In Postgres, one clean query puts pre-aggregated totals in a CTE (so joining order_items never doubles the order sum) and uses ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC) to keep each order intact while picking the newest one. Think of the shapes cleanly: GROUP BY folds rows into 1 summary row per bucket; a Window function sits beside each row WITHOUT folding them; a CTE is just a named step inside the same single query.",
     edgeCases: [
-      "NULL traps: x != 'a' drops NULL rows; COUNT(*) counts rows while COUNT(col) skips NULLs; NOT IN returns zero rows if ANY subquery row is NULL.",
-      "LEFT JOIN + right-table filter in WHERE silently becomes an INNER JOIN — move the condition into the ON clause.",
-      "1-to-many joins multiply rows and inflate SUM/COUNT totals — pre-aggregate in a CTE before joining.",
-      "Tie handling: ROW_NUMBER gives unique 1,2,3; RANK gives 1,1,3; DENSE_RANK gives 1,1,2.",
+      "NULL traps hiding rows silently: Imagine a blank price tag on a shelf — it is NOT ₹0, it is simply unknown. In SQL three-valued logic, x != 'a' drops NULL rows, COUNT(col) skips NULLs, and NOT IN returns zero rows if even ONE subquery row is NULL. Fix: use COUNT(*) for row counts, IS NULL checks, and NOT EXISTS instead of NOT IN.",
+      "LEFT JOIN filter stuck in WHERE: Imagine welcoming every guest (even those with 0 orders), then kicking out anyone whose order status isn't 'paid' at the door. Putting o.status = 'paid' inside WHERE drops all NULL right-table matches, silently turning LEFT JOIN into INNER JOIN. Fix: move right-table filters into the ON clause.",
+      "1-to-many join inflating totals: Imagine stapling 1 order receipt (₹500) to its 3 item lines and summing the order total 3 times — you accidentally report ₹1,500 instead of ₹500! In SQL, joining orders to order_items duplicates each order row. Fix: pre-aggregate the 'many' side inside a CTE before joining.",
+    ],
+    seniorEdgeCases: [
+      "Leaderboard ties picking unstable winners: If two users both score 95, ROW_NUMBER() assigns 1 and 2 arbitrarily (changing between runs!), RANK() gives 1, 1, 3, and DENSE_RANK() gives 1, 1, 2. Fix: always add a unique tie-breaker like ORDER BY score DESC, id ASC when deterministic order matters.",
+      "CTE optimization fences (pre-PG 12 vs PG 12+): Older Postgres versions always materialized every CTE before applying outer WHERE filters (blocking index pushdown). Postgres 12+ inlines single-use CTEs automatically — use WITH x AS MATERIALIZED (...) only when you intentionally want a step computed once.",
     ],
     codeExample: {
       language: "sql",
@@ -5214,7 +5412,7 @@ GROUP BY u.id;`,
         analogy:
           "GROUP BY മാസത്തെ ആകെ തുക മാത്രം എഴുതുന്നതാണ്. Window function എല്ലാ ബില്ലും കാണിച്ചുകൊണ്ട് ഓരോന്നിന്റെയും വശത്ത് running total എഴുതുന്നതാണ്.",
         realWorldUse:
-          "ഓരോ ഉപഭോക്താവിന്റെയും ഏറ്റവും പുതിയ order എടുക്കാനും, 7-day rolling revenue dashboard ഉണ്ടാക്കാനും, SkillForge-ന്റെ Monday-Sunday study analytics കണക്കാക്കാനും SQL ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — SkillForge analytics ഉം ecommerce order history-ഉം: ഓരോ user-ന്റെയും ഏറ്റവും പുതിയ order-ഉം ആകെ ചിലവും ഒരുമിച്ച് കാണിക്കണം എന്ന് കരുതുക. JavaScript loop വഴി ചെയ്താൽ 1 user query-ക്ക് പിന്നാലെ 100 order queries ഓടും (slow N+1 latency). Postgres-ൽ ഒരൊറ്റ query മതി: CTE വഴി order_items മുൻകൂട്ടി കൂട്ടി (തുക ഇരട്ടിക്കാതിരിക്കാൻ), ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC) വഴി പുതിയ order എടുക്കാം. വ്യത്യാസം ലളിതമാണ്: GROUP BY rows ചുരുക്കി ഒരു summary row ആക്കുന്നു; Window function rows കളയാതെ ഓരോന്നിന്റെയും വശത്ത് കണക്ക് ചേർക്കുന്നു; CTE ഒരേ query-നുള്ളിലെ പേരിട്ട ഒരു പടി മാത്രമാണ്.",
         thinkFirst: [
           {
             question: "എല്ലാ row-ഉം കാണിച്ചുകൊണ്ട് rank അല്ലെങ്കിൽ running total വേണോ?",
@@ -5252,10 +5450,13 @@ GROUP BY u.id;`,
         complexityOrCost: "ഒരൊറ്റ SQL query N+1 network loops ഒഴിവാക്കുന്നു",
         commonTrap: "LEFT JOIN-ന്റെ വലത് table filter WHERE-ൽ വെക്കുന്നത്.",
         edgeCases: [
-          "NULL traps (COUNT(*), NOT IN).",
-          "LEFT JOIN becoming INNER JOIN.",
-          "1-to-many multiplication.",
-          "RANK vs DENSE_RANK.",
+          "NULL traps നിശബ്ദമായി rows കളയുന്നത്: വില എഴുതാത്ത ഒരു blank price tag ₹0 അല്ല, അത് 'അറിയില്ല' (unknown) ആണ്. SQL three-valued logic-ൽ x != 'a' NULL rows കളയും, COUNT(col) NULL ഒഴിവാക്കും, subquery-ൽ ഒരു NULL എങ്കിലും ഉണ്ടെങ്കിൽ NOT IN പൂജ്യം rows നൽകും. പരിഹാരം: COUNT(*) ഉം IS NULL ഉം ഉപയോഗിക്കുക, NOT IN-ന് പകരം NOT EXISTS എഴുതുക.",
+          "LEFT JOIN filter WHERE-ൽ വെച്ചാൽ: 0 orders ഉള്ള എല്ലാവരെയും ക്ഷണിച്ച ശേഷം order ഇല്ലാത്തവരെ വാതിലിൽ നിന്ന് തിരിച്ചുവിടുന്നത് പോലെയാണ്. WHERE-ൽ o.status = 'paid' വെച്ചാൽ NULL rows പോയി LEFT JOIN തന്നെ INNER JOIN ആകും. പരിഹാരം: വലത് table-ന്റെ filter ON clause-ലേക്ക് മാറ്റുക.",
+          "1-to-many join തുക ഇരട്ടിപ്പിക്കുന്നത്: ₹500-ന്റെ ഒരു ബിൽ അതിലെ 3 സാധനങ്ങളുമായി ചേർത്ത് 3 തവണ കൂട്ടിയാൽ ₹1,500 എന്ന് തെറ്റായി വരും. orders-ഉം order_items-ഉം നേരെ join ചെയ്താൽ order rows ആവർത്തിക്കും. പരിഹാരം: Join ചെയ്യും മുൻപ് CTE-യിൽ 'many' വശം മുൻകൂട്ടി aggregate ചെയ്യുക.",
+        ],
+        seniorEdgeCases: [
+          "Leaderboard tie വരുമ്പോഴുള്ള ക്രമം തെറ്റുന്നത്: രണ്ട് പേർക്ക് ഒരേ 95 മാർക്ക് കിട്ടിയാൽ ROW_NUMBER() തന്നിഷ്ടം പോലെ 1, 2 നൽകും; RANK() 1, 1, 3 നൽകും; DENSE_RANK() 1, 1, 2 നൽകും. പരിഹാരം: സ്ഥിരമായ ഫലത്തിന് ORDER BY score DESC, id ASC പോലെ ഒരു unique tie-breaker ചേർക്കുക.",
+          "CTE optimization fence (PG 12-ന് മുൻപും ശേഷവും): പഴയ Postgres versions എല്ലാ CTE-കളും പുറത്തെ WHERE filter പ്രയോഗിക്കും മുൻപേ വേറെ compute ചെയ്യുമായിരുന്നു (index ഉപയോഗം തടഞ്ഞിരുന്നു). Postgres 12+ ഒറ്റത്തവണ ഉപയോഗിക്കുന്ന CTE സ്വയം merge ചെയ്യും — ഒറ്റയ്ക്ക് ഒരിക്കൽ മാത്രം ഓടണമെങ്കിൽ മാത്രം AS MATERIALIZED ഉപയോഗിക്കുക.",
         ],
         interview: {
           howItIsAsked: [
@@ -5347,25 +5548,26 @@ GROUP BY u.id;`,
   visual: {
     kind: "compare",
     title: "Summarize 1,000 orders: GROUP BY vs Window Function",
-    goal: "See when rows collapse vs when every row keeps its own context.",
+    goal: "See real row counts: GROUP BY collapses to 200 rows while Window keeps all 1,000 rows.",
     leftLabel: "GROUP BY user_id",
     rightLabel: "SUM() OVER (PARTITION BY user_id)",
     steps: [
       {
         badge: "1 · Input",
         caption: "Table has 1,000 individual orders across 200 users.",
+        mlCaption: "ടേബിളിൽ 200 users-ന്റെ 1,000 ഓർഡർ rows ഉണ്ട്.",
         left: {
-          title: "Groups orders by user",
-          detail: "Prepares buckets",
-          metric: "1,000 -> 200 buckets",
-          progress: 33,
+          title: "Reads all 1,000 rows",
+          detail: "Prepares 200 user buckets",
+          metric: "1,000 input rows",
+          progress: 100,
           tone: "primary",
         },
         right: {
-          title: "Partitions without folding",
-          detail: "Keeps every order row",
-          metric: "1,000 rows stay 1,000",
-          progress: 33,
+          title: "Reads all 1,000 rows",
+          detail: "Partitions by user_id",
+          metric: "1,000 input rows",
+          progress: 100,
           tone: "primary",
         },
         predict: {
@@ -5386,20 +5588,21 @@ GROUP BY u.id;`,
         },
       },
       {
-        badge: "2 · Compute",
-        caption: "GROUP BY aggregates each bucket once. Window sums across each user's partition.",
+        badge: "2 · After grouping",
+        caption: "GROUP BY folds every 5 orders into 1 bucket (200). Window keeps all 1,000 rows.",
+        mlCaption: "GROUP BY 5 ഓർഡറുകൾ 1 ആയി ചുരുക്കി 200 ആക്കുന്നു; Window 1,000 rows-ഉം നിലനിർത്തുന്നു.",
         left: {
-          title: "Merges rows per bucket",
+          title: "Folds into 200 buckets",
           detail: "Individual order_id dropped",
-          metric: "Collapsing 5 rows -> 1",
-          progress: 70,
+          metric: "200 rows (20%)",
+          progress: 20,
           tone: "warn",
         },
         right: {
-          title: "Keeps rows + adds total",
+          title: "Keeps all 1,000 rows",
           detail: "order_id stays intact",
-          metric: "Enriching 5 rows -> 5",
-          progress: 70,
+          metric: "1,000 rows (100%)",
+          progress: 100,
           tone: "primary",
         },
       },
@@ -5407,17 +5610,18 @@ GROUP BY u.id;`,
         badge: "3 · Output",
         caption:
           "GROUP BY returns 200 summary rows. Window returns all 1,000 orders plus each user's total.",
+        mlCaption: "GROUP BY 200 summary rows നൽകുന്നു; Window 1,000 ഓർഡറുകളും user total-ഉം നൽകുന്നു.",
         left: {
           title: "200 summary rows",
           detail: "Good for monthly reports",
-          metric: "One row per user",
-          progress: 100,
+          metric: "200 rows returned (20%)",
+          progress: 20,
           tone: "warn",
         },
         right: {
           title: "1,000 enriched rows",
           detail: "Order + running total together",
-          metric: "Zero lost rows",
+          metric: "1,000 rows returned (100%)",
           progress: 100,
           tone: "ok",
         },
@@ -5490,15 +5694,17 @@ const POSTGRES_INDEX_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Fast login lookups by email, loading a user's newest orders sorted by created_at, and powering search filters inside apps like SkillForge.",
+      "Real example — finding 1 user email in 1,000,000 rows: Picture a SaaS login screen (like SkillForge or an ecommerce store) running SELECT * FROM users WHERE email = 'ada@example.com'. Postgres packs table rows inside 8 KB disk pages (~20,000 pages for 1M users). Without an index, it reads every single page from page 0 to page 20,000 just in case Ada is at the end (Seq Scan). With a B-tree index on email, Postgres opens 1 root page, hops through 2 branch pages, lands on 1 leaf page, reads Ada's exact ctid address, and fetches her row straight away (~4 page reads total, under 1 ms!). Keep the layout clear: the B-tree index is a separate sorted lookup book sitting beside the main table (heap), NOT stored inside each user row.",
     edgeCases: [
-      "Small tables (a few hundred rows): Postgres often picks Seq Scan on purpose because reading 1–2 pages beats loading an index.",
-      "Low selectivity (boolean column or 95% status = 'active'): index hops cost more than scanning straight through.",
-      "Function wrapping (WHERE LOWER(email) = ...): normal index on email is skipped unless you create an expression index.",
-      "Leading wildcard LIKE '%foo%' cannot use a standard B-tree index (use trigram GIN or full-text search).",
-      "Implicit type cast mismatch (comparing string '123' to integer id) can hide an index.",
-      "Leftmost-prefix rule: a composite index on (a, b, c) accelerates queries on (a), (a, b), or (a, b, c), NOT WHERE b = ? or WHERE c = ? alone.",
-      "Write overhead: every INSERT, UPDATE, and DELETE must also update every index on that table.",
+      "Tiny table or low selectivity (95% status = 'active'): Picture flipping to the back index of a 3-page pamphlet — it takes longer than just reading straight through. When a table is tiny or nearly every row matches, Postgres wisely ignores the index and runs a Seq Scan. Fix: don't force indexes on booleans or tiny lookup tables.",
+      "Function wrapping (WHERE LOWER(email) = ...): Picture searching an alphabetical directory for 'smith' when names are grouped by uppercase vs lowercase. Wrapping an indexed column inside LOWER() hides it from the plain B-tree index. Fix: create an expression index on LOWER(email) or always save emails in lowercase.",
+      "Leading wildcard (LIKE '%shoe%'): Picture looking up every name ending in 'son' inside a phonebook sorted by the first letter. A normal B-tree index cannot help when the start of the text is unknown. Fix: add a GIN trigram index or full-text search.",
+      "Write overhead from too many indexes: Picture updating 12 separate address books every time one friend changes their phone number. Every INSERT, UPDATE, and DELETE must keep every index in sync. Fix: only index columns that real queries actually filter or sort on.",
+    ],
+    seniorEdgeCases: [
+      "Leftmost-prefix rule & ESR composite order: An index on (tenant_id, status, created_at) speeds up (tenant_id) and (tenant_id, status), NOT WHERE status = 'paid' alone. Always order composite indexes Equality -> Sort -> Range so matching rows stay tightly grouped and pre-sorted.",
+      "Implicit type cast hiding an index: If your app sends string '123' against an integer id column (or mismatched text encodings), Postgres may silently cast every row and skip the index. Fix: keep query parameter types strictly matching the column type.",
+      "Index-Only Scan still touching the main table: Even with INCLUDE covering columns, Postgres checks its visibility map to confirm the page has no hidden MVCC edits. If VACUUM hasn't visited recently, Postgres still hops to the heap page to verify row visibility.",
     ],
     codeExample: {
       language: "sql",
@@ -5542,7 +5748,11 @@ LIMIT 20;`,
       {
         scenario:
           "Query runs WHERE LOWER(email) = 'ada@x.com' and ignores your normal index on email.",
-        choices: ["Expression index on LOWER(email)", "Add 10 more replicas", "Run VACUUM FULL"],
+        choices: [
+          "Expression index on LOWER(email)",
+          "Standard B-tree index on email",
+          "Raise work_mem setting",
+        ],
         answer: "Expression index on LOWER(email)",
         why: "Wrapping an indexed column in a function hides it from a plain B-tree index.",
       },
@@ -5570,6 +5780,12 @@ LIMIT 20;`,
           question: "What is the trade-off of adding lots of indexes?",
           sampleAnswer:
             "Reads get much faster, but writes (INSERT/UPDATE/DELETE) get slower and disk/RAM usage grows because Postgres must keep every index in sync on every write.",
+        },
+        {
+          question:
+            "How does an Index-Only Scan still end up hitting the main table heap in Postgres?",
+          sampleAnswer:
+            "Even if every selected column is included in the index, Postgres must confirm each row is visible to your transaction snapshot. It checks the tiny visibility map first; for any recently modified page not yet marked all-visible by autovacuum, it has to fall back to the main table heap to verify visibility.",
         },
       ],
     },
@@ -5608,7 +5824,7 @@ LIMIT 20;`,
         analogy:
           "600 പേജുള്ള പുസ്തകത്തിൽ 'Transaction' കണ്ടെത്താൻ page 1 മുതൽ വായിക്കാതെ പിന്നിലെ index നോക്കുന്നതുപോലെയാണ്.",
         realWorldUse:
-          "Email വഴിയുള്ള വേഗതയുള്ള login lookup, created_at പ്രകാരം പുതിയ orders load ചെയ്യൽ, SkillForge പോലുള്ള apps-ലെ search filters എന്നിവയ്ക്ക് B-tree index ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — 10 ലക്ഷം rows-ൽ നിന്ന് 1 user email കണ്ടെത്തുന്നത്: SkillForge അല്ലെങ്കിൽ ഒരു ecommerce login പേജിൽ SELECT * FROM users WHERE email = 'ada@example.com' ഓടുമ്പോൾ Postgres rows 8 KB pages ആയി സൂക്ഷിക്കുന്നു (10 ലക്ഷം users ≈ 20,000 pages). Index ഇല്ലെങ്കിൽ അവസാന page വരെ എല്ലാം വായിക്കണം (Seq Scan). B-tree index ഉണ്ടെങ്കിൽ 1 root -> 2 branch -> 1 leaf page വഴി Ada-യുടെ exact ctid വിലാസം കണ്ട് നേരെ row എടുക്കും (വെറും ~4 pages, 1 ms-ൽ താഴെ!). ഓർക്കുക: B-tree index എന്നത് main table-ന് പുറത്ത് വച്ചിരിക്കുന്ന ഒരു പ്രത്യേക sorted lookup പുസ്തകമാണ് — ഓരോ row-നുള്ളിലും ഒളിപ്പിച്ചതല്ല.",
         thinkFirst: [
           {
             question: "WHERE കുറച്ച് rows മാത്രം തിരികെ നൽകുമോ (high selectivity)?",
@@ -5646,13 +5862,15 @@ LIMIT 20;`,
         complexityOrCost: "B-tree O(log n) vs Seq Scan O(n)",
         commonTrap: "LOWER(email) പോലെ function ഇടുന്നതും ESR ക്രമം തെറ്റിക്കുന്നതും.",
         edgeCases: [
-          "ചെറിയ tables-ൽ (ഏതാനും നൂറ് rows) index ലോഡ് ചെയ്യുന്നതിനേക്കാൾ Seq Scan ആണ് Postgres തിരഞ്ഞെടുക്കുക.",
-          "Low selectivity (boolean അല്ലെങ്കിൽ 95% status='active'): index-ൽ ചാടുന്നതിനേക്കാൾ straight scan വേഗമാകും.",
-          "Function wrapping (WHERE LOWER(email) = ...): expression index ഇല്ലെങ്കിൽ plain index skip ആകും.",
-          "Leading wildcard LIKE '%foo%' സാധാരണ B-tree index ഉപയോഗിക്കില്ല (GIN trigram വേണം).",
-          "Implicit type cast mismatch (string '123' ഉം integer id-ഉം താരതമ്യം ചെയ്താൽ index മറഞ്ഞേക്കാം).",
-          "Leftmost-prefix നിയമം: (a, b, c) എന്ന composite index (a), (a, b), (a, b, c) എന്നിവയ്ക്ക് മാത്രം സഹായിക്കും — WHERE b = ? മാത്രമായി സഹായിക്കില്ല.",
-          "Write overhead: ഓരോ INSERT, UPDATE, DELETE-ലും എല്ലാ indexes-ഉം update ചെയ്യേണ്ടി വരും.",
+          "ചെറിയ table അല്ലെങ്കിൽ low selectivity (95% status = 'active'): 3 പേജുള്ള ലഘുലേഖയിൽ index നോക്കുന്നത് നേരെ വായിക്കുന്നതിനേക്കാൾ വൈകും. ഏതാണ്ട് എല്ലാ rows-ഉം match ആയാൽ Postgres ബുദ്ധിപരമായി Seq Scan തന്നെ തിരഞ്ഞെടുക്കും. പരിഹാരം: boolean/ചെറിയ tables-ൽ അനാവശ്യമായി index ഇടരുത്.",
+          "Column-ന് ചുറ്റും function ഇടുന്നത് (WHERE LOWER(email) = ...): സാധാരണ A–Z ഡയറിയിൽ വേറൊരു രീതിയിൽ അക്ഷരങ്ങൾ തിരയുന്നതുപോലെയാണ് — Postgres plain index ഒഴിവാക്കും. പരിഹാരം: LOWER(email)-ന് expression index ഉണ്ടാക്കുക അല്ലെങ്കിൽ email എപ്പോഴും lowercase ആയി save ചെയ്യുക.",
+          "തുടക്കത്തിൽ wildcard (LIKE '%shoe%'): ആദ്യ അക്ഷരം അറിയാതെ ഫോൺബുക്കിൽ 'son' എന്ന് അവസാനിക്കുന്ന പേരുകൾ തിരയുന്നതുപോലെയാണ്. B-tree ഇവിടെ സഹായിക്കില്ല. പരിഹാരം: GIN trigram അല്ലെങ്കിൽ full-text index ഉപയോഗിക്കുക.",
+          "ഒരുപാട് indexes ഉണ്ടാക്കുന്നതിന്റെ write ഭാരം: ഒരു സുഹൃത്ത് നമ്പർ മാറ്റുമ്പോൾ 12 address books അപ്ഡേറ്റ് ചെയ്യേണ്ടി വരുന്നതുപോലെയാണ്. ഓരോ INSERT/UPDATE/DELETE-ലും എല്ലാ indexes-ഉം മാറണം. പരിഹാരം: യഥാർത്ഥ queries-ൽ ഉപയോഗിക്കുന്ന columns മാത്രം index ചെയ്യുക.",
+        ],
+        seniorEdgeCases: [
+          "Leftmost-prefix നിയമവും ESR ക്രമവും: (tenant_id, status, created_at) index (tenant_id) ഉം (tenant_id, status) ഉം വേഗമാക്കും — WHERE status = 'paid' മാത്രം വേഗമാക്കില്ല. എപ്പോഴും Equality -> Sort -> Range ക്രമം പാലിക്കുക.",
+          "Implicit type cast കാരണം index ഒഴിവാക്കുന്നത്: integer id column-നെ string '123' മായി താരതമ്യം ചെയ്താൽ Postgres ഓരോ row-ഉം cast ചെയ്ത് index skip ചെയ്തേക്കാം. പരിഹാരം: query parameter types column-ന് തുല്യമാക്കുക.",
+          "Index-Only Scan-ഉം table-നെ തൊടുന്നത് (visibility map): INCLUDE columns ഉണ്ടെങ്കിലും പുതിയ MVCC മാറ്റങ്ങൾ കാണാൻ പറ്റുമോയെന്ന് visibility map നോക്കി ഉറപ്പാക്കണം. VACUUM ഈ അടുത്തൊന്നും ഓടിയില്ലെങ്കിൽ Postgres വീണ്ടും main table page പരിശോധിക്കും.",
         ],
         interview: {
           howItIsAsked: [
@@ -5670,6 +5888,11 @@ LIMIT 20;`,
               question: "ഒരുപാട് indexes ചേർത്താലുള്ള trade-off എന്താണ്?",
               sampleAnswer:
                 "Reads വളരെ വേഗമാകും, പക്ഷേ ഓരോ INSERT/UPDATE/DELETE സമയത്തും Postgres എല്ലാ indexes-ഉം sync ചെയ്യേണ്ടതിനാൽ writes slow ആകുകയും disk ഉപയോഗം കൂടുകയും ചെയ്യും.",
+            },
+            {
+              question: "Index-Only Scan ചിലപ്പോൾ main table heap വായിക്കുന്നത് എന്തുകൊണ്ട്?",
+              sampleAnswer:
+                "എല്ലാ columns index-ൽ ഉണ്ടെങ്കിലും row നിങ്ങളുടെ transaction-ന് visible ആണോ എന്ന് Postgres visibility map നോക്കും. Autovacuum ഇതുവരെ clean ആക്കാത്ത പുതിയ pages ആണെങ്കിൽ main table heap കൂടി പരിശോധിക്കേണ്ടി വരും.",
             },
           ],
         },
@@ -5702,8 +5925,8 @@ LIMIT 20;`,
           {
             scenario: "WHERE LOWER(email) കാരണം email index skip ആകുന്നു.",
             choices: [
-              "Add 10 more replicas",
-              "Run VACUUM FULL",
+              "Standard B-tree index on email",
+              "Raise work_mem setting",
               "Expression index on LOWER(email)",
             ],
             answer: "Expression index on LOWER(email)",
@@ -5755,6 +5978,7 @@ LIMIT 20;`,
       {
         badge: "Start",
         caption: "Query runs: SELECT * FROM users WHERE email = 'ada@example.com'.",
+        mlCaption: "Query ഓടുന്നു: SELECT * FROM users WHERE email = 'ada@example.com'.",
         left: {
           title: "Open heap page 0",
           detail: "Must inspect rows one by one",
@@ -5791,6 +6015,8 @@ LIMIT 20;`,
         badge: "Midway",
         caption:
           "The index narrows 100,000 rows down to one leaf page in 2 hops. The scan is still reading.",
+        mlCaption:
+          "Index 2 ചുവടിൽ 1,00,000 rows-ൽ നിന്ന് ഒരൊറ്റ leaf page കണ്ടെത്തി; seq scan ഇപ്പോഴും വായിക്കുകയാണ്.",
         left: {
           title: "Reading middle pages",
           detail: "No ordering shortcut available",
@@ -5810,6 +6036,7 @@ LIMIT 20;`,
         badge: "Result",
         caption:
           "Index finishes after 4 page reads (~0.1 ms). Seq scan read the entire table (~25 ms).",
+        mlCaption: "Index 4 page reads (~0.1 ms) കൊണ്ട് തീർന്നു; seq scan മുഴുവൻ ടേബിളും (~25 ms) വായിച്ചു.",
         left: {
           title: "Finished full scan",
           detail: "Read every page to be sure",
@@ -5889,12 +6116,15 @@ const TRANSACTIONS_ACID_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Double-entry bank ledgers, enforcing 'at least 1 admin stays active' rules, and atomic multi-table order creation.",
+      "Real example — bank transfer atomicity (Sending ₹500): Suppose you transfer ₹500 from Savings to Checking. Both steps — debit Savings ₹500 AND credit Checking ₹500 — sit inside one BEGIN ... COMMIT envelope. If the server loses power right after the debit, Atomicity rolls everything back so your ₹500 never vanishes into thin air. Once COMMIT replies OK, Durability (backed by WAL) guarantees that transfer stays saved even after a sudden crash. Keep the boundary sharp: BEGIN guarantees all-or-nothing grouping, NOT that other readers stay frozen — your Isolation level decides what concurrent transactions see.",
     edgeCases: [
-      "Postgres READ UNCOMMITTED behaves like READ COMMITTED (no dirty reads).",
-      "Postgres REPEATABLE READ already stops phantom reads via MVCC snapshots, yet STILL allows write skew.",
-      "Serialization failures (SQLSTATE 40001) are expected under SERIALIZABLE — your app MUST retry safely.",
-      "Non-repeatable reads happen inside a single READ COMMITTED transaction when another writer commits between your two SELECTs.",
+      "Thinking BEGIN alone stops race conditions: Picture two clerks each opening the same bank passbook inside separate folders and both reading ₹500. Under Postgres's default READ COMMITTED level, a plain SELECT never blocks another writer — both updates can overwrite each other. Fix: use an atomic UPDATE ... WHERE balance >= 500, FOR UPDATE, or SERIALIZABLE.",
+      "Non-repeatable read inside one transaction: Picture reading a bill total at 10:00 AM, then glancing back at 10:01 AM after another clerk saved an edit — the number changed inside your same task! READ COMMITTED takes a fresh snapshot for every SQL statement. Fix: use REPEATABLE READ when one report needs a single frozen view.",
+      "Expecting dirty reads in Postgres: Picture reading a cashier's unfinished pencil draft before they hit Save. Even if your app explicitly asks for READ UNCOMMITTED, Postgres quietly upgrades it to READ COMMITTED — dirty reads can never happen in Postgres.",
+    ],
+    seniorEdgeCases: [
+      "Write skew sneaking past REPEATABLE READ: Two on-call doctors both read count(active) = 2 from the same frozen snapshot, update different rows (row A vs row B), and both commit — leaving 0 doctors on duty! In Postgres, REPEATABLE READ stops phantom reads, NOT write skew. Fix: use SERIALIZABLE (with retry on 40001) or lock a shared parent row.",
+      "Retry storms under SERIALIZABLE (SQLSTATE 40001): Under heavy traffic, Postgres safely aborts one conflicting transaction with error 40001. Your app MUST wrap the whole transaction in a small bounded retry loop with brief jittered backoff — and keep external HTTP/email calls completely outside that retry loop.",
     ],
     codeExample: {
       language: "sql",
@@ -5972,6 +6202,12 @@ COMMIT; -- throws 40001 if a concurrent tx breaks serializability`,
           sampleAnswer:
             "Wrap the whole transaction in a small bounded retry loop (with brief backoff/jitter). Because 40001 rolled back cleanly before committing, retrying on a fresh snapshot is completely safe.",
         },
+        {
+          question:
+            "When would you pick SELECT ... FOR UPDATE under READ COMMITTED instead of switching everything to SERIALIZABLE?",
+          sampleAnswer:
+            "When only one specific hot invariant (like debiting a wallet or reserving the last seat) needs strict serialization. Pessimistic locking on that single row keeps the rest of the database running fast under READ COMMITTED without adding retry storms across unrelated transactions.",
+        },
       ],
     },
     quiz: {
@@ -6006,7 +6242,7 @@ COMMIT; -- throws 40001 if a concurrent tx breaks serializability`,
         analogy:
           "Savings-ൽ നിന്ന് Checking-ലേക്ക് പണം മാറ്റുന്നത് ഒരൊറ്റ കവർ പോലെയാണ്: രണ്ടും മാറണം, അല്ലെങ്കിൽ ഒന്നും മാറരുത്.",
         realWorldUse:
-          "Double-entry bank ledgers, കുറഞ്ഞത് ഒരു admin എങ്കിലും active ആണെന്ന നിയമം ഉറപ്പാക്കൽ, multi-table orders atomically സൃഷ്ടിക്കൽ എന്നിവയ്ക്ക് transactions ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — bank transfer atomicity (₹500 അയക്കുന്നത്): Savings-ൽ നിന്ന് ₹500 കുറയ്ക്കലും Checking-ൽ ₹500 കൂട്ടലും ഒരൊറ്റ BEGIN ... COMMIT കവറിനുള്ളിലാണ് നടക്കുന്നത്. ആദ്യ step കഴിഞ്ഞ് സെർവർ crash ആയാൽ Atomicity മുഴുവൻ റദ്ദാക്കി ₹500 നഷ്ടപ്പെടാതെ കാക്കും. COMMIT OK പറഞ്ഞാൽ WAL വഴിയുള്ള Durability കാരണം power പോയാലും ആ മാറ്റം സുരക്ഷിതമായിരിക്കും. ഓർക്കുക: BEGIN എല്ലാം-അല്ലെങ്കിൽ-ഒന്നുമില്ല എന്നത് മാത്രമേ ഉറപ്പാക്കൂ — മറ്റുള്ളവർ കാണുന്നത് നിയന്ത്രിക്കുന്നത് Isolation level ആണ്.",
         thinkFirst: [
           {
             question: "Row വായിച്ച്, JS-ൽ check ചെയ്ത്, തിരികെ എഴുതുകയാണോ?",
@@ -6038,10 +6274,13 @@ COMMIT; -- throws 40001 if a concurrent tx breaks serializability`,
         complexityOrCost: "SERIALIZABLE കൂടുതൽ retries (40001) കൊണ്ടുവരും",
         commonTrap: "REPEATABLE READ write skew തടയും എന്ന് കരുതുന്നത്.",
         edgeCases: [
-          "Postgres READ UNCOMMITTED ശരിക്കും READ COMMITTED പോലെ പ്രവർത്തിക്കും (dirty reads ഉണ്ടാകില്ല).",
-          "Postgres REPEATABLE READ MVCC snapshots വഴി phantom reads തടയും, പക്ഷേ write skew ഇപ്പോഴും സംഭവിക്കാം.",
-          "SERIALIZABLE-ൽ error 40001 (serialization failure) സ്വാഭാവികമാണ് — app സുരക്ഷിതമായി retry ചെയ്യണം.",
-          "ഒറ്റ READ COMMITTED transaction-നുള്ളിൽ രണ്ട് SELECT-കൾക്കിടയിൽ മറ്റൊരാൾ commit ചെയ്താൽ non-repeatable read ഉണ്ടാകാം.",
+          "BEGIN മാത്രം race conditions തടയുമെന്ന് കരുതുന്നത്: രണ്ട് clerks ഒരേ സമയം ₹500 എന്ന് കണ്ട് update ചെയ്താൽ ഒരാളുടെ മാറ്റം നഷ്ടപ്പെടാം. Default READ COMMITTED-ൽ plain SELECT മറ്റൊരു writer-നെ തടയില്ല. പരിഹാരം: atomic UPDATE ... WHERE balance >= 500, FOR UPDATE, അല്ലെങ്കിൽ SERIALIZABLE.",
+          "ഒരേ transaction-ൽ രണ്ട് SELECT-ന് വ്യത്യസ്ത ഫലം (non-repeatable read): ഒരു bill തുക രണ്ട് തവണ നോക്കുമ്പോഴേക്കും മറ്റൊരാൾ തിരുത്തി save ചെയ്തതുപോലെ. READ COMMITTED ഓരോ statement-നും പുതിയ snapshot എടുക്കും. പരിഹാരം: ഒരൊറ്റ frozen view വേണമെങ്കിൽ REPEATABLE READ ഉപയോഗിക്കുക.",
+          "Postgres-ൽ dirty read പ്രതീക്ഷിക്കുന്നത്: ഒരാൾ save ചെയ്യാത്ത draft വായിക്കുന്നത് പോലെ. നിങ്ങൾ READ UNCOMMITTED ചോദിച്ചാൽ പോലും Postgres അത് READ COMMITTED ആക്കി മാറ്റും — dirty reads ഒരിക്കലും നടക്കില്ല.",
+        ],
+        seniorEdgeCases: [
+          "REPEATABLE READ-നെ കടന്നുപോകുന്ന write skew: രണ്ട് on-call ഡോക്ടർമാർ ഒരേ snapshot-ൽ count = 2 കണ്ട് വ്യത്യസ്ത rows (A ഉം B ഉം) update ചെയ്ത് leave ആയാൽ duty 0 ആകും! Postgres-ൽ REPEATABLE READ phantom reads തടയും, പക്ഷേ write skew തടയില്ല. പരിഹാരം: SERIALIZABLE (+ 40001 retry) അല്ലെങ്കിൽ പൊതു parent row lock ചെയ്യുക.",
+          "SERIALIZABLE conflict retry (SQLSTATE 40001): തിരക്കേറിയ സമയത്ത് conflict വന്നാൽ Postgres 40001 error നൽകി rollback ചെയ്യും. ചെറിയ bounded retry loop-ൽ (ചെറിയ backoff + jitter) വീണ്ടും ഓടിക്കുക — external HTTP/email calls ഈ loop-ന് പുറത്ത് വയ്ക്കുക.",
         ],
         interview: {
           howItIsAsked: [
@@ -6058,6 +6297,11 @@ COMMIT; -- throws 40001 if a concurrent tx breaks serializability`,
               question: "Postgres 40001 error തന്നാൽ app എന്ത് ചെയ്യണം?",
               sampleAnswer:
                 "ചെറിയ bounded retry loop-ൽ (backoff + jitter) മുഴുവൻ transaction-ഉം വീണ്ടും ഓടിക്കുക — rollback കഴിഞ്ഞതിനാൽ retry സുരക്ഷിതമാണ്.",
+            },
+            {
+              question: "എപ്പോൾ SERIALIZABLE-ന് പകരം READ COMMITTED + FOR UPDATE തിരഞ്ഞെടുക്കും?",
+              sampleAnswer:
+                "Wallet balance അല്ലെങ്കിൽ അവസാന സീറ്റ് പോലുള്ള ഒറ്റ hot row മാത്രം സംരക്ഷിച്ചാൽ മതിയാകുമ്പോൾ FOR UPDATE നല്ലതാണ്. അപ്പോൾ മറ്റു സാധാരണ queries-ന് retry ആവശ്യം വരില്ല.",
             },
           ],
         },
@@ -6132,29 +6376,36 @@ COMMIT; -- throws 40001 if a concurrent tx breaks serializability`,
     },
   },
   visual: {
-    kind: "compare",
+    kind: "flow",
     title: "Two doctors leave on-call (min 1 required)",
-    goal: "Watch write skew sneak past REPEATABLE READ while SERIALIZABLE catches it.",
-    leftLabel: "REPEATABLE READ",
-    rightLabel: "SERIALIZABLE",
+    goal: "Trace how disjoint updates slip past REPEATABLE READ while SERIALIZABLE aborts one commit with 40001.",
+    nodes: [
+      { id: "doc-a", label: "Doctor A", sublabel: "sets A=off", col: 0, row: 0 },
+      { id: "doc-b", label: "Doctor B", sublabel: "sets B=off", col: 0, row: 2 },
+      { id: "snap", label: "Snapshot", sublabel: "active = 2", col: 1, row: 1 },
+      { id: "rr", label: "REPEATABLE", sublabel: "0 on duty!", col: 2, row: 0 },
+      { id: "ser", label: "SERIALIZABLE", sublabel: "1 stays on", col: 2, row: 2 },
+    ],
+    edges: [
+      { id: "e-a", from: "doc-a", to: "snap", label: "read" },
+      { id: "e-b", from: "doc-b", to: "snap", label: "read" },
+      { id: "e-rr", from: "snap", to: "rr", label: "both commit" },
+      { id: "e-ser", from: "snap", to: "ser", label: "40001 abort" },
+    ],
     steps: [
       {
         badge: "1 · Snapshot",
         caption: "Both doctors read count(active) = 2 from the exact same snapshot.",
-        left: {
-          title: "Both see 2 active",
-          detail: "Checks pass independently",
-          metric: "A & B plan to clock out",
-          progress: 33,
-          tone: "warn",
-        },
-        right: {
-          title: "Tracks read/write conflicts",
-          detail: "Monitors shared invariant",
-          metric: "A & B read set recorded",
-          progress: 33,
-          tone: "primary",
-        },
+        mlCaption: "രണ്ട് ഡോക്ടർമാരും ഒരേ snapshot-ൽ നിന്ന് active = 2 എന്ന് വായിക്കുന്നു.",
+        activeNodeIds: ["doc-a", "doc-b", "snap"],
+        activeEdgeIds: ["e-a", "e-b"],
+        packet: { edgeId: "e-a", label: "count=2", tone: "primary" },
+        nodeStates: [
+          { id: "doc-a", tone: "primary", tag: "sees 2" },
+          { id: "doc-b", tone: "primary", tag: "sees 2" },
+          { id: "snap", tone: "primary" },
+        ],
+        metrics: [{ label: "On-call read", value: "2 active", tone: "primary" }],
         predict: {
           prompt:
             "Doctor A updates row A and Doctor B updates row B. Which level prevents BOTH from committing?",
@@ -6175,41 +6426,33 @@ COMMIT; -- throws 40001 if a concurrent tx breaks serializability`,
         },
       },
       {
-        badge: "2 · Update rows",
-        caption: "Doctor A sets row A inactive; Doctor B sets row B inactive (disjoint rows).",
-        left: {
-          title: "Zero row-level conflict",
-          detail: "Both touched different IDs",
-          metric: "Both allowed to proceed",
-          progress: 72,
-          tone: "warn",
-        },
-        right: {
-          title: "Conflict graph detects cycle",
-          detail: "Disjoint rows still violate rule",
-          metric: "Marks B to abort (40001)",
-          progress: 72,
-          tone: "primary",
-        },
+        badge: "2 · REPEATABLE READ",
+        caption:
+          "Because A and B touched different row IDs, REPEATABLE READ commits both — leaving 0 doctors on duty.",
+        mlCaption: "വ്യത്യസ്ത rows ആയതിനാൽ REPEATABLE READ രണ്ടും commit ചെയ്യുന്നു — ഡ്യൂട്ടിയിൽ 0 ഡോക്ടർമാർ!",
+        activeNodeIds: ["snap", "rr"],
+        activeEdgeIds: ["e-rr"],
+        packet: { edgeId: "e-rr", label: "write skew", tone: "bad" },
+        nodeStates: [
+          { id: "rr", tone: "bad", tag: "0 left!" },
+          { id: "snap", tone: "warn" },
+        ],
+        metrics: [{ label: "REPEATABLE READ", value: "0 left (bug)", tone: "bad" }],
       },
       {
-        badge: "3 · Commit",
+        badge: "3 · SERIALIZABLE",
         caption:
-          "REPEATABLE READ leaves 0 doctors on duty. SERIALIZABLE rejects the second commit (40001).",
-        left: {
-          title: "0 doctors on duty!",
-          detail: "Silent write skew bug",
-          metric: "Invariant broken",
-          progress: 100,
-          tone: "bad",
-        },
-        right: {
-          title: "1 doctor stays on duty",
-          detail: "B gets 40001 & retries cleanly",
-          metric: "Invariant preserved",
-          progress: 100,
-          tone: "ok",
-        },
+          "SERIALIZABLE spots the read/write cycle, aborts Doctor B with 40001, and keeps 1 doctor on duty.",
+        mlCaption:
+          "SERIALIZABLE conflict കണ്ടെത്തി Doctor B-യെ 40001 നൽകി നിർത്തുന്നു — 1 ഡോക്ടർ ഡ്യൂട്ടിയിൽ തുടരുന്നു.",
+        activeNodeIds: ["snap", "ser"],
+        activeEdgeIds: ["e-ser"],
+        packet: { edgeId: "e-ser", label: "retry 40001", tone: "ok" },
+        nodeStates: [
+          { id: "doc-b", tone: "warn", tag: "40001 retry" },
+          { id: "ser", tone: "ok", tag: "1 stays on" },
+        ],
+        metrics: [{ label: "SERIALIZABLE", value: "1 on duty", tone: "ok" }],
       },
     ],
   },
@@ -6273,11 +6516,15 @@ const NORMALIZATION_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Saving unit_price_cents on order_items, storing cached like_count on posts, and keeping user profile fields normalized in users.",
+      "Real example — ecommerce checkout schema (users, products, order_items): Keep a buyer's live email and name normalized inside one users table so updating their profile once updates every screen with zero drift. On order_items, however, intentionally snapshot unit_price_cents and shipping_address at the moment of purchase — so if product prices double next month or the user moves house, last year's invoice stays 100% truthful! Compare those clearly: a historical snapshot freezes a past truth that must NEVER change, while copying mutable fields (like user_name on every comment) creates stale-copy risk that only pays off for measured hot feeds like cached likes_count.",
     edgeCases: [
-      "Forgetting to snapshot historical invoice prices causes past receipts to change when catalog prices rise.",
-      "Update anomalies when denormalized copies drift out of sync after partial failures.",
-      "Cramming unbounded relational lists into JSON/array columns breaks indexing, foreign keys, and atomic updates.",
+      "Forgetting to snapshot past invoice prices: Picture a printed shop receipt whose price magically changes whenever the store hikes milk prices. Joining past orders straight to live products.price rewrites history. Fix: copy unit_price_cents onto order_items at checkout.",
+      "Update anomalies from stale copies: Picture writing your new phone number on one notice board while forgetting 4 other boards. When a background sync fails halfway, one page shows the new name and another shows the old one. Fix: keep mutable facts normalized in 1 place until EXPLAIN proves a JOIN is truly slow.",
+      "Stuffing growing child lists into one JSON array: Picture taping 5,000 customer reviews onto a single product card. Unbounded JSON arrays break foreign keys, slow down indexing, and force full-row rewrites on every edit. Fix: give unbounded child items their own normalized table.",
+    ],
+    seniorEdgeCases: [
+      "Keeping denormalized counters accurate under load: If you store likes_count on posts to avoid COUNT(*) on every scroll, update it atomically inside the same DB transaction as the insert/delete — or drive it via an idempotent async worker / CDC consumer with a lightweight nightly reconciliation check.",
+      "Materialized view staleness and refresh locks: Plain REFRESH MATERIALIZED VIEW locks readers out until it finishes. Add a UNIQUE index on the view and run REFRESH MATERIALIZED VIEW CONCURRENTLY so dashboards stay online while refreshing (accepting slightly stale numbers).",
     ],
     codeExample: {
       language: "sql",
@@ -6324,7 +6571,11 @@ const NORMALIZATION_CARD: StudyCard = {
       {
         scenario:
           "A user changes their company name; one invoice page updates and another still shows the old name.",
-        choices: ["Lock timeout", "Stack overflow", "Update anomaly (stale denormalized copy)"],
+        choices: [
+          "Missing foreign key index",
+          "Dirty read anomaly",
+          "Update anomaly (stale denormalized copy)",
+        ],
         answer: "Update anomaly (stale denormalized copy)",
         why: "The same mutable field lived in multiple tables without staying synced.",
       },
@@ -6386,7 +6637,7 @@ const NORMALIZATION_CARD: StudyCard = {
         analogy:
           "Normalization ഒരു contact card-ൽ നമ്പർ മാറ്റുന്നതാണ്. Denormalization 50 നോട്ടീസിൽ അച്ചടിച്ച് വെക്കുന്നതാണ്.",
         realWorldUse:
-          "order_items-ൽ വാങ്ങിയ ദിവസത്തെ unit_price_cents സൂക്ഷിക്കാനും, posts-ൽ cached like_count വെക്കാനും, user profile വിവരങ്ങൾ users table-ൽ normalized ആയി നിർത്താനും ഇത് ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — ecommerce checkout schema (users, products, order_items): Buyer-ന്റെ email ഉം പേരും ഒരൊറ്റ users table-ൽ normalized ആയി സൂക്ഷിക്കുക — ഒരിക്കൽ മാറ്റിയാൽ എല്ലായിടത്തും ശരിയാകും. എന്നാൽ order_items-ൽ വാങ്ങിയ ദിവസത്തെ unit_price_cents-ഉം shipping_address-ഉം മനഃപൂർവ്വം snapshot ആയി സൂക്ഷിക്കുക — അടുത്ത മാസം വില കൂടിയാലും പഴയ രസീത് മാറാതിരിക്കാൻ! വ്യത്യാസം മനസ്സിലാക്കുക: historical snapshot ഒരിക്കലും മാറാത്ത പഴയ സത്യത്തെ സംരക്ഷിക്കുന്നു; എന്നാൽ mutable data (ഉദാ: likes_count) copy ചെയ്യുന്നത് അളന്ന hot reads-ന് മാത്രം ചെയ്യേണ്ടതാണ്.",
         thinkFirst: [
           {
             question: "ഇത് പഴയ ചരിത്ര വിവരമാണോ (invoice-ലെ വില പോലെ)?",
@@ -6415,7 +6666,15 @@ const NORMALIZATION_CARD: StudyCard = {
           "Default ആയി normalization (ഒരൊറ്റ സത്യസന്ധമായ source) ഉപയോഗിക്കുക. അളന്ന hot reads-നും historical snapshots-നും മാത്രം denormalization ഉപയോഗിക്കുക — അളക്കാതെ എല്ലാം പലയിടത്ത് copy ചെയ്യരുത്.",
         complexityOrCost: "Normalized: സുരക്ഷിത writes · Denormalized: വേഗമുള്ള reads",
         commonTrap: "അളക്കാതെ മുൻകൂട്ടി denormalize ചെയ്യുന്നത്.",
-        edgeCases: ["Invoice price snapshot മറക്കുന്നത്.", "Stale copies.", "Unbounded JSON arrays."],
+        edgeCases: [
+          "പഴയ invoice വില snapshot ചെയ്യാൻ മറക്കുന്നത്: കടയിലെ പാലിന്റെ വില കൂടുമ്പോൾ നിങ്ങളുടെ പഴയ രസീതിലെ വിലയും മാറുന്നതുപോലെയാണ്. Live products.price നേരെ join ചെയ്താൽ പഴയ bills തെറ്റും. പരിഹാരം: checkout സമയത്ത് unit_price_cents order_items-ൽ copy ചെയ്യുക.",
+          "Stale copies കാരണമുള്ള update anomaly: 5 ബോർഡുകളിൽ ഒരെണ്ണത്തിൽ മാത്രം പുതിയ ഫോൺ നമ്പർ എഴുതി ബാക്കിയുള്ളവ മറക്കുന്നതുപോലെ. Partial failure വന്നാൽ രണ്ട് പേജിൽ രണ്ട് പേര് കാണാം. പരിഹാരം: EXPLAIN-ൽ JOIN slow ആണെന്ന് തെളിയും വരെ ഡാറ്റ ഒരിടത്ത് മാത്രം സൂക്ഷിക്കുക.",
+          "വലിയ child lists ഒരൊറ്റ JSON array-ൽ നിറയ്ക്കുന്നത്: 5,000 reviews ഒരൊറ്റ product കാർഡിൽ ഒട്ടിക്കുന്നതുപോലെയാണ്. Foreign keys-ഉം indexes-ഉം തകരും. പരിഹാരം: വളരുന്ന child lists-ന് സ്വന്തം normalized table ഉണ്ടാക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "തിരക്കിനിടയിൽ denormalized counter കൃത്യമായി സൂക്ഷിക്കുന്നത്: likes_count പോലുള്ളവ insert/delete നടക്കുന്ന അതേ transaction-ൽ atomically മാറ്റുക, അല്ലെങ്കിൽ idempotent async worker / CDC ഉപയോഗിച്ച് ഇടയ്ക്കിടെ reconciliation പരിശോധന നടത്തുക.",
+          "Materialized view refresh locks: സാധാരണ REFRESH MATERIALIZED VIEW തീരുവോളം readers-നെ തടയും. അതിൽ ഒരു UNIQUE index ഇട്ട് REFRESH MATERIALIZED VIEW CONCURRENTLY ഓടിച്ചാൽ dashboards നിൽക്കാതെ refresh ആകും.",
+        ],
         interview: {
           howItIsAsked: ["Normalization vs denormalization?", "Update anomaly എന്നാൽ എന്ത്?"],
           qa: [
@@ -6461,7 +6720,11 @@ const NORMALIZATION_CARD: StudyCard = {
         patternDrill: [
           {
             scenario: "കമ്പനി പേര് മാറ്റിയപ്പോൾ ഒരു page-ൽ പുതിയതും മറ്റൊന്നിൽ പഴയതും.",
-            choices: ["Stack overflow", "Update anomaly (stale denormalized copy)", "Lock timeout"],
+            choices: [
+              "Dirty read anomaly",
+              "Update anomaly (stale denormalized copy)",
+              "Missing foreign key index",
+            ],
             answer: "Update anomaly (stale denormalized copy)",
             why: "ഒരേ data പലയിടത്ത് sync ഇല്ലാതെ കിടന്നു.",
           },
@@ -6500,25 +6763,27 @@ const NORMALIZATION_CARD: StudyCard = {
   visual: {
     kind: "compare",
     title: "User updates email across 10,000 orders",
-    goal: "Compare clean normalized updates vs duplicated denormalized copies.",
+    goal: "Compare real row-write counts, stale rows on partial failure, and tables read.",
     leftLabel: "Normalized (FK)",
     rightLabel: "Denormalized (copied)",
     steps: [
       {
-        badge: "1 · Write",
+        badge: "1 · Write rows",
         caption: "Changing the user's email updates 1 row vs 10,000 order rows.",
+        mlCaption:
+          "User email മാറ്റുമ്പോൾ normalized-ൽ 1 row മാത്രം, denormalized-ൽ 10,000 rows മാറ്റണം.",
         left: {
           title: "Update 1 row in users",
           detail: "Zero drift possible",
-          metric: "1 write · consistent",
-          progress: 25,
+          metric: "1 row updated (0.01%)",
+          progress: 1,
           tone: "ok",
         },
         right: {
           title: "Update 10,000 rows",
           detail: "Risk partial stale copy",
-          metric: "Heavy write + sync logic",
-          progress: 70,
+          metric: "10,000 rows updated (100%)",
+          progress: 100,
           tone: "warn",
         },
         predict: {
@@ -6539,39 +6804,42 @@ const NORMALIZATION_CARD: StudyCard = {
         },
       },
       {
-        badge: "2 · Partial failure",
-        caption: "If the background sync stops halfway, copied names disagree across pages.",
+        badge: "2 · Stale rows on crash",
+        caption: "If the background sync stops halfway, 4,000 copied order rows stay stale.",
+        mlCaption:
+          "Sync പകുതിയിൽ നിന്നാൽ normalized-ൽ 0 തെറ്റായ rows; denormalized-ൽ 4,000 പഴയ rows ബാക്കിയാകും.",
         left: {
           title: "Single source of truth",
           detail: "No stale copies exist",
-          metric: "Always accurate",
-          progress: 65,
+          metric: "0 stale rows (0%)",
+          progress: 0,
           tone: "ok",
         },
         right: {
           title: "Update anomaly risk",
-          detail: "Old name lingers on 4,000 rows",
-          metric: "Needs repair/backfill",
-          progress: 88,
+          detail: "Old name lingers on copies",
+          metric: "4,000 stale rows (40%)",
+          progress: 40,
           tone: "bad",
         },
       },
       {
-        badge: "3 · Read",
+        badge: "3 · Tables read",
         caption:
-          "Denormalized skips the join; normalized joins on indexed PK (usually fast enough!).",
+          "Normalized touches 2 tables (orders + indexed users PK); denormalized reads 1 table.",
+        mlCaption: "വായനയ്ക്ക് normalized 2 tables (JOIN) നോക്കും; denormalized 1 table മാത്രം വായിക്കും.",
         left: {
           title: "Indexed PK join",
-          detail: "Safe starting default",
-          metric: "Start here (3NF)",
+          detail: "Safe starting default (3NF)",
+          metric: "2 tables read",
           progress: 100,
           tone: "primary",
         },
         right: {
           title: "Single table read",
           detail: "Measure before copying",
-          metric: "Hot read optimization",
-          progress: 100,
+          metric: "1 table read",
+          progress: 50,
           tone: "ok",
         },
       },
@@ -6649,12 +6917,15 @@ const ROW_LOCKING_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Ticket booking seats, flash-sale inventory checkout, wallet balance transfers, Postgres job queues (SKIP LOCKED), and enforcing one active study timer per user.",
+      "Real example — BookMyShow last-ticket & Swiggy flash checkout: Imagine two fans tapping Buy on the very last concert seat (seat A12) at the exact same millisecond. Request A starts a transaction and runs SELECT ... FROM seats WHERE id = 'A12' FOR UPDATE. Postgres puts a padlock on that SINGLE seat row (so fans buying seat B4 are never delayed!). Request B arrives and politely waits for a few milliseconds. A marks A12 sold and commits, releasing the lock; B wakes up, sees status = 'sold', and cleanly shows 'Seat taken'. Keep the scope clear: FOR UPDATE locks just that 1 row — NOT the whole table!",
     edgeCases: [
-      "Deadlock from opposite lock order — always lock rows in ascending ID order.",
-      "Never call slow external HTTP APIs (Stripe/email) while holding a DB row lock.",
-      "FOR UPDATE cannot lock a row that does not exist yet — use a UNIQUE constraint for concurrent inserts.",
-      "Optimistic locking requires checking rowCount === 0 to detect a lost race.",
+      "Deadlock from opposite lock order: Picture User A holding pen 1 while reaching for pen 2, and User B holding pen 2 while reaching for pen 1 — both freeze forever! Postgres breaks the tie after a moment by killing one transaction with SQLSTATE 40P01. Fix: always lock multiple rows in ascending ID order.",
+      "Holding a row lock during slow API calls: Picture locking the cinema ticket window while you walk down the street to visit the bank. Calling Stripe or an email API inside a FOR UPDATE transaction stalls waiting users and empties your DB connection pool. Fix: reserve in a quick DB transaction, release the lock, call Stripe, then finalize.",
+      "Ignoring rowCount === 0 on optimistic locks: Picture hitting Save in a shared doc without checking if someone saved version 4 first. If your UPDATE ... WHERE version = 3 matches 0 rows and your code ignores rowCount, users think their edit saved when it did not! Fix: check rowCount === 0 and return 409 Conflict.",
+    ],
+    seniorEdgeCases: [
+      "FOR UPDATE cannot lock a row that does not exist yet: If two users sign up with the same email simultaneously, SELECT ... WHERE email = ? FOR UPDATE returns 0 rows for both — so both proceed to INSERT! Fix: enforce a UNIQUE constraint (catch error 23505) or use INSERT ... ON CONFLICT / an advisory lock.",
+      "Worker queue pileups without SKIP LOCKED: If 10 background workers all run SELECT ... LIMIT 1 FOR UPDATE on a Postgres jobs table, 9 workers block waiting on the exact same top row. Fix: add FOR UPDATE SKIP LOCKED so every worker leaps past busy rows and grabs the next free job immediately.",
     ],
     codeExample: {
       language: "sql",
@@ -6768,7 +7039,7 @@ WHERE id = $2 `,
         analogy:
           "രണ്ട് cashier-മാർ ഒരു പേപ്പറിലെ അവസാന ഇനം മാറ്റുമ്പോൾ ഒറ്റ പേന കൈമാറി ഊഴമനുസരിച്ച് എഴുതുന്നതുപോലെയാണ്.",
         realWorldUse:
-          "Ticket booking seats, flash-sale inventory checkout, wallet balance transfers, Postgres job queues (SKIP LOCKED), SkillForge-ലെ active study timer പോലുള്ളവയിൽ row locking ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — BookMyShow അവസാന ടിക്കറ്റ് & Swiggy checkout: രണ്ട് പേർ ഒരേ സമയം അവസാനത്തെ seat A12-ൽ Buy അമർത്തുന്നു. Request A SELECT ... WHERE id = 'A12' FOR UPDATE ഓടിച്ചാൽ Postgres ആ ഒരൊറ്റ seat row മാത്രം പൂട്ടും (seat B4 വാങ്ങുന്നവർക്ക് ഒരു താമസവുമില്ല!). Request B ഏതാനും മില്ലിസെക്കൻഡ് കാത്തുനിൽക്കും. A seat sold ആക്കി commit ചെയ്യുന്നതോടെ B ഉണർന്ന് 'Seat taken' കാണിക്കും. വ്യത്യാസം വ്യക്തമാണ്: FOR UPDATE ആ ഒരു row മാത്രമേ lock ചെയ്യൂ — table മുഴുവനല്ല!",
         thinkFirst: [
           {
             question: "ഈ row-ൽ conflicts ഇടയ്ക്കിടെ ഉണ്ടാകുമോ (flash sale / wallet)?",
@@ -6806,10 +7077,13 @@ WHERE id = $2 `,
         complexityOrCost: "ചെറിയ wait · കൃത്യമായ ഡാറ്റ ഉറപ്പ്",
         commonTrap: "വിപരീത ക്രമത്തിൽ locks എടുത്ത് deadlock ഉണ്ടാക്കുന്നത്.",
         edgeCases: [
-          "വിപരീത ക്രമത്തിൽ locks എടുത്താൽ deadlock — എപ്പോഴും ascending ID ക്രമത്തിൽ lock ചെയ്യുക.",
-          "Row lock പിടിച്ചു കൊണ്ട് slow external HTTP API (Stripe/email) ഒരിക്കലും വിളിക്കരുത്.",
-          "ഇല്ലാത്ത row FOR UPDATE വെച്ച് lock ചെയ്യാൻ പറ്റില്ല — concurrent inserts-ന് UNIQUE constraint വേണം.",
-          "Optimistic locking-ൽ race നഷ്ടപ്പെട്ടോ എന്ന് അറിയാൻ rowCount === 0 പരിശോധിക്കണം.",
+          "വിപരീത ക്രമത്തിൽ locks എടുത്താൽ deadlock: A പേന 1 പിടിച്ച് 2-നെ നോക്കും, B പേന 2 പിടിച്ച് 1-നെ നോക്കും — രണ്ടും എന്നെന്നേക്കുമായി നിന്നുപോകും! Postgres ഒരെണ്ണത്തിനെ 40P01 error നൽകി നിർത്തും. പരിഹാരം: ഒന്നിലധികം rows എപ്പോഴും ascending ID ക്രമത്തിൽ lock ചെയ്യുക.",
+          "Row lock പിടിച്ചുകൊണ്ട് slow API വിളിക്കുന്നത്: ടിക്കറ്റ് കൗണ്ടർ പൂട്ടിയിട്ട് ബാങ്കിലേക്ക് നടന്നുപോകുന്നതുപോലെയാണ്. FOR UPDATE-നുള്ളിൽ Stripe/email API വിളിച്ചാൽ queue മുഴുവൻ നിശ്ചലമാകും. പരിഹാരം: ചെറിയ DB transaction-ൽ reserve ചെയ്ത് lock വിട്ട ശേഷം മാത്രം Stripe വിളിക്കുക.",
+          "Optimistic lock-ൽ rowCount === 0 പരിശോധിക്കാൻ മറക്കുന്നത്: മറ്റൊരാൾ version 4 save ചെയ്തിട്ടും അത് ശ്രദ്ധിക്കാതെ Save അമർത്തുന്നതുപോലെ. WHERE version = 3 പൂജ്യം rows മാറ്റിയത് കണ്ടില്ലെങ്കിൽ ഡാറ്റ നഷ്ടമാകും. പരിഹാരം: rowCount === 0 ആണെങ്കിൽ 409 Conflict നൽകുക.",
+        ],
+        seniorEdgeCases: [
+          "ഇല്ലാത്ത row FOR UPDATE വെച്ച് lock ചെയ്യാൻ പറ്റില്ല: ഒരേ email-ൽ രണ്ട് പേർ ഒരേസമയം signup ചെയ്താൽ SELECT ... FOR UPDATE രണ്ടിനും 0 rows നൽകും, രണ്ടും insert ആകും! പരിഹാരം: UNIQUE constraint (23505 catch ചെയ്യുക) അല്ലെങ്കിൽ INSERT ... ON CONFLICT / advisory lock ഉപയോഗിക്കുക.",
+          "SKIP LOCKED ഇല്ലാത്ത worker queue കുരുക്ക്: 10 background workers സാധാരണ FOR UPDATE മാത്രം ഓടിച്ചാൽ 9 പേരും ഒരേ ഒന്നാമത്തെ row കാത്ത് നിൽക്കും. പരിഹാരം: FOR UPDATE SKIP LOCKED ചേർത്താൽ ഓരോ worker-ഉം അടുത്ത free job ഉടൻ എടുക്കും.",
         ],
         interview: {
           howItIsAsked: [
@@ -6899,29 +7173,36 @@ WHERE id = $2 `,
     },
   },
   visual: {
-    kind: "compare",
+    kind: "flow",
     title: "Two checkouts for the last 1 item",
-    goal: "Watch what happens with no lock vs SELECT ... FOR UPDATE inside a transaction.",
-    leftLabel: "No lock (race)",
-    rightLabel: "FOR UPDATE lock",
+    goal: "Trace how SELECT ... FOR UPDATE forces turn-taking so only 1 order succeeds.",
+    nodes: [
+      { id: "req-a", label: "Buyer A", sublabel: "checkout #1", col: 0, row: 0 },
+      { id: "req-b", label: "Buyer B", sublabel: "checkout #2", col: 0, row: 2 },
+      { id: "lock", label: "Row Lock", sublabel: "FOR UPDATE", col: 1, row: 1 },
+      { id: "row", label: "item #42", sublabel: "stock: 1 -> 0", col: 2, row: 1 },
+      { id: "out", label: "Result", sublabel: "1 sold / 1 OOS", col: 3, row: 1 },
+    ],
+    edges: [
+      { id: "e-a", from: "req-a", to: "lock", label: "locks first" },
+      { id: "e-b", from: "req-b", to: "lock", label: "waits" },
+      { id: "e-upd", from: "lock", to: "row", label: "decrement" },
+      { id: "e-out", from: "row", to: "out", label: "commit" },
+    ],
     steps: [
       {
-        badge: "Read",
-        caption: "Both requests arrive at the same millisecond and read stock = 1.",
-        left: {
-          title: "A & B read stock = 1",
-          detail: "Nothing stops both proceeding",
-          metric: "2 readers in parallel",
-          progress: 35,
-          tone: "warn",
-        },
-        right: {
-          title: "A locks row; B waits",
-          detail: "Row lock blocks B until commit",
-          metric: "1 active writer",
-          progress: 35,
-          tone: "primary",
-        },
+        badge: "1 · Both arrive",
+        caption: "Both requests arrive at the same millisecond for the last item (stock = 1).",
+        mlCaption: "അവസാന 1 item വാങ്ങാൻ Buyer A-യും Buyer B-യും ഒരേസമയം എത്തുന്നു.",
+        activeNodeIds: ["req-a", "req-b", "lock"],
+        activeEdgeIds: ["e-a", "e-b"],
+        packet: { edgeId: "e-a", label: "FOR UPDATE", tone: "primary" },
+        nodeStates: [
+          { id: "req-a", tone: "ok", tag: "holds lock" },
+          { id: "req-b", tone: "warn", tag: "waiting" },
+          { id: "lock", tone: "primary" },
+        ],
+        metrics: [{ label: "Stock", value: "1 left", tone: "primary" }],
         predict: {
           prompt:
             "With NO lock, both requests check stock === 1 and run UPDATE stock = stock - 1. What happens?",
@@ -6940,42 +7221,32 @@ WHERE id = $2 `,
         },
       },
       {
-        badge: "Write",
+        badge: "2 · Buyer A commits",
         caption:
-          "Without a lock, both decrement stock. With FOR UPDATE, A commits first and releases the lock.",
-        left: {
-          title: "Both write stock = 0",
-          detail: "B overwrites A's update",
-          metric: "2 orders placed!",
-          progress: 75,
-          tone: "bad",
-        },
-        right: {
-          title: "A commits stock = 0",
-          detail: "Lock released; B reads fresh 0",
-          metric: "1 order committed",
-          progress: 75,
-          tone: "ok",
-        },
+          "Without a lock, both decrement stock. With FOR UPDATE, A commits stock = 0 first and unlocks.",
+        mlCaption: "FOR UPDATE ഉള്ളതുകൊണ്ട് Buyer A ആദ്യം stock = 0 ആക്കി commit ചെയ്ത് lock തുറക്കുന്നു.",
+        activeNodeIds: ["req-a", "lock", "row"],
+        activeEdgeIds: ["e-a", "e-upd"],
+        packet: { edgeId: "e-upd", label: "stock = 0", tone: "ok" },
+        nodeStates: [
+          { id: "req-b", tone: "warn", tag: "paused" },
+          { id: "row", tone: "ok", tag: "0 left" },
+        ],
+        metrics: [{ label: "Committed", value: "1 order", tone: "ok" }],
       },
       {
-        badge: "Outcome",
+        badge: "3 · Buyer B re-reads",
         caption:
-          "A regular transaction alone does not block concurrent reads — FOR UPDATE enforces the turn-taking.",
-        left: {
-          title: "Oversold inventory",
-          detail: "Double sale bug in prod",
-          metric: "stock = 0 · 2 charged",
-          progress: 100,
-          tone: "bad",
-        },
-        right: {
-          title: "Consistent state",
-          detail: "B cleanly returns Out of Stock",
-          metric: "stock = 0 · 1 charged",
-          progress: 100,
-          tone: "ok",
-        },
+          "B wakes up, reads fresh stock = 0, and cleanly returns Out of Stock (1 charged, zero oversell).",
+        mlCaption: "Lock തുറക്കുമ്പോൾ B പുതിയ stock = 0 വായിച്ച് Out of Stock എന്ന് സുരക്ഷിതമായി മറുപടി നൽകുന്നു.",
+        activeNodeIds: ["req-b", "row", "out"],
+        activeEdgeIds: ["e-b", "e-out"],
+        packet: { edgeId: "e-out", label: "Out of Stock", tone: "ok" },
+        nodeStates: [
+          { id: "out", tone: "ok", tag: "1 charged" },
+          { id: "req-b", tone: "neutral", tag: "no charge" },
+        ],
+        metrics: [{ label: "Outcome", value: "1 sold / 0 oversold", tone: "ok" }],
       },
     ],
   },
@@ -7047,11 +7318,15 @@ const ZERO_DOWNTIME_MIGRATIONS_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Renaming columns in live SaaS apps, migrating IDs from INT to BIGINT, and safely indexing multi-million-row Postgres tables.",
+      "Real example — renaming users.full_name to display_name on a live app with 0 downtime: During a rolling deploy, old v1 servers (querying full_name) and new v2 servers (querying display_name) hit Postgres at the exact same second. Running a single ALTER TABLE RENAME instantly crashes v1! Instead, expand-and-contract does 5 calm steps: (1) add nullable display_name, (2) deploy v2 dual-writing both, (3) backfill old rows in small batches, (4) switch reads to display_name, and (5) drop full_name in a later release. Remember: app deploys and schema deploys NEVER flip atomically — keep the DB safe for both running versions.",
     edgeCases: [
-      "CREATE INDEX CONCURRENTLY fails inside a transaction block — and leaves behind an INVALID index you must clean up.",
-      "Missing lock_timeout causes lock-queue pileups even for fast ALTER TABLE metadata edits.",
-      "Huge single UPDATE backfill bloats WAL and dead tuples — always batch by ID range.",
+      "Missing lock_timeout causing an instant outage: Picture a 1-second delivery van waiting behind a parked bus — it blocks every car lining up behind it! In Postgres, a waiting ALTER TABLE blocks ALL new reads and writes queued after it, triggering 504 timeouts. Fix: always start migrations with SET lock_timeout = '2s' so it fails fast instead of freezing traffic.",
+      "Running CREATE INDEX CONCURRENTLY inside a transaction: Picture trying to paint one open highway lane while locking the whole road. Postgres rejects CONCURRENTLY inside BEGIN ... COMMIT — and a failed run leaves behind an INVALID index that slows writes for nothing. Fix: run outside a transaction block and drop any INVALID index.",
+      "One giant UPDATE backfill freezing the DB: Picture moving 10 million boxes in a single trip and jamming every doorway. Updating millions of rows at once balloons WAL, spawns millions of dead tuples, and causes replica lag. Fix: backfill in small resumable ID-range batches with short sleeps.",
+    ],
+    seniorEdgeCases: [
+      "Adding NOT NULL or foreign keys without blocking: Running a plain constraint check scans the whole table under a heavy lock. Fix: add CHECK (col IS NOT NULL) NOT VALID (enforces on new writes right away), backfill old rows, then run VALIDATE CONSTRAINT under a non-blocking lock.",
+      "INT to BIGINT primary key migrations before overflow: A 32-bit INT ID crashes at ~2.14 billion rows (INT overflow). Rewriting the table locks it for hours — instead use expand-and-contract (new BIGINT column, dual-write, batched backfill, build concurrent index, then swap safely).",
     ],
     codeExample: {
       language: "sql",
@@ -7107,7 +7382,7 @@ ALTER TABLE events VALIDATE CONSTRAINT events_email_nn;`,
       {
         scenario:
           "A 1-millisecond ALTER TABLE froze production traffic for 60 seconds behind a long reporting query.",
-        choices: ["Use REPEATABLE READ isolation", "Run VACUUM ANALYZE", "Set lock_timeout"],
+        choices: ["Run CREATE INDEX CONCURRENTLY", "Drop old column first", "Set lock_timeout"],
         answer: "Set lock_timeout",
         why: "Failing fast beats blocking every incoming query behind the ALTER lock queue.",
       },
@@ -7162,7 +7437,7 @@ ALTER TABLE events VALIDATE CONSTRAINT events_email_nn;`,
         whyItMatters: "2 സെക്കന്റ് lock queue പോലും ആയിരക്കണക്കിന് 504 errors ഉണ്ടാക്കും.",
         analogy: "ട്രാഫിക് നിർത്താതെ പുതിയ പാലം പണിത് വണ്ടികൾ മാറ്റി, പിന്നെ മാത്രം പഴയത് പൊളിക്കുന്നതുപോലെയാണ്.",
         realWorldUse:
-          "Live SaaS apps-ൽ column rename ചെയ്യാനും, IDs INT-ൽ നിന്ന് BIGINT ആക്കാനും, വലിയ multi-million-row Postgres tables-ൽ സുരക്ഷിതമായി index ഇടാനും ഇത് ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — 0 downtime-ൽ live app-ലെ users.full_name column display_name ആക്കുന്നത്: Rolling deploy സമയത്ത് പഴയ v1 servers-ഉം (full_name ചോദിക്കുന്നു) പുതിയ v2 servers-ഉം (display_name ചോദിക്കുന്നു) ഒരേസമയം Postgres വിളിക്കും. ഒറ്റ ALTER TABLE RENAME ഓടിച്ചാൽ v1 അപ്പോൾ തന്നെ crash ആകും! പകരം expand-and-contract 5 പടിയായി ചെയ്യുക: (1) nullable display_name ചേർക്കുക, (2) രണ്ടിലും dual-write ചെയ്യുന്ന v2 deploy ചെയ്യുക, (3) ചെറിയ batches ആയി backfill ചെയ്യുക, (4) reads display_name-ലേക്ക് മാറ്റുക, (5) അടുത്ത release-ൽ full_name drop ചെയ്യുക. ഓർക്കുക: app deploy-ഉം DB മാറ്റവും ഒരൊറ്റ നിമിഷത്തിൽ മാറില്ല.",
         thinkFirst: [
           {
             question: "Deploy സമയത്ത് പഴയതും പുതിയതുമായ code ഒരുമിച്ച് ഓടുമോ?",
@@ -7198,9 +7473,13 @@ ALTER TABLE events VALIDATE CONSTRAINT events_email_nn;`,
         complexityOrCost: "2–3 ചെറിയ deploys · zero downtime",
         commonTrap: "lock_timeout ഇല്ലാതെ ALTER TABLE ഓടിക്കുന്നത്.",
         edgeCases: [
-          "CONCURRENTLY transaction-ൽ ഓടില്ല.",
-          "INVALID index clean ചെയ്യണം.",
-          "Batched backfill.",
+          "lock_timeout ഇല്ലാത്തതുകൊണ്ട് പെട്ടെന്ന് outage വരുന്നത്: നിർത്തിയ ബസിന് പിന്നിൽ 1-സെക്കൻഡ് വാൻ കാത്തുനിൽക്കുമ്പോൾ പിന്നിലെ മുഴുവൻ ട്രാഫിക്കും നിൽക്കുന്നതുപോലെ. കാത്തുനിൽക്കുന്ന ALTER TABLE പിന്നാലെ വരുന്ന reads/writes എല്ലാം തടഞ്ഞ് 504 timeouts ഉണ്ടാക്കും. പരിഹാരം: SET lock_timeout = '2s' ഉപയോഗിച്ച് വേഗം fail ചെയ്യുക.",
+          "Transaction-നുള്ളിൽ CREATE INDEX CONCURRENTLY ഓടിക്കുന്നത്: ഹൈവേ മുഴുവൻ അടച്ചുകൊണ്ട് ഒരു വരി പെയിന്റ് ചെയ്യാൻ ശ്രമിക്കുന്നതുപോലെ. Postgres BEGIN ... COMMIT-നുള്ളിൽ CONCURRENTLY നിരസിക്കും; പരാജയപ്പെട്ടാൽ INVALID index ബാക്കിയാകും. പരിഹാരം: transaction-ന് പുറത്ത് ഓടിച്ച് കേടായ INVALID index drop ചെയ്യുക.",
+          "ഒറ്റ വലിയ UPDATE backfill DB നിർത്തുന്നത്: 1 കോടി പെട്ടികൾ ഒരൊറ്റ തവണ മാറ്റുന്നത് പോലെ. ഇത് WAL നിറയ്ക്കുകയും ലക്ഷക്കണക്കിന് dead tuples ഉണ്ടാക്കുകയും ചെയ്യും. പരിഹാരം: ചെറിയ ID-range batches ആയി ചെറിയ ഇടവേളകളോടെ backfill ചെയ്യുക.",
+        ],
+        seniorEdgeCases: [
+          "Block ചെയ്യാതെ NOT NULL അല്ലെങ്കിൽ foreign key ചേർക്കുന്നത്: സാധാരണ constraint check വലിയ lock ഇട്ട് table മുഴുവൻ scan ചെയ്യും. പരിഹാരം: ആദ്യം NOT VALID ആയി ചേർക്കുക, backfill ചെയ്യുക, പിന്നെ non-blocking VALIDATE CONSTRAINT ഓടിക്കുക.",
+          "INT overflow-ന് മുൻപ് INT-ൽ നിന്ന് BIGINT ആക്കുന്നത്: 32-bit INT ID ~2.14 ബില്യൺ rows ആയാൽ crash ആകും. Table മുഴുവൻ rewrite ചെയ്യാതെ expand-and-contract വഴി (പുതിയ BIGINT column, dual-write, batch backfill, concurrent index) സുരക്ഷിതമായി മാറ്റുക.",
         ],
         interview: {
           howItIsAsked: [
@@ -7257,7 +7536,7 @@ ALTER TABLE events VALIDATE CONSTRAINT events_email_nn;`,
           },
           {
             scenario: "1 ms ALTER TABLE traffic 60s നിർത്തി.",
-            choices: ["Run VACUUM ANALYZE", "Set lock_timeout", "Use REPEATABLE READ isolation"],
+            choices: ["Drop old column first", "Set lock_timeout", "Run CREATE INDEX CONCURRENTLY"],
             answer: "Set lock_timeout",
             why: "Lock queue pileup ഒഴിവാക്കും.",
           },
@@ -7307,6 +7586,7 @@ ALTER TABLE events VALIDATE CONSTRAINT events_email_nn;`,
         badge: "1 · Expand",
         caption:
           "Add display_name as NULLABLE. Old app code still reads and writes full_name untouched.",
+        mlCaption: "display_name NULLABLE ആയി ചേർക്കുന്നു — പഴയ ആപ്പ് full_name പ്രശ്നമില്ലാതെ ഉപയോഗിക്കുന്നു.",
         activeNodeIds: ["expand"],
         activeEdgeIds: [],
         nodeStates: [{ id: "expand", tone: "primary", tag: "safe" }],
@@ -7316,6 +7596,8 @@ ALTER TABLE events VALIDATE CONSTRAINT events_email_nn;`,
         badge: "2 · Dual-write",
         caption:
           "Deploy v2 writing both columns, then backfill historical rows in small safe batches.",
+        mlCaption:
+          "രണ്ട് columns-ഉം എഴുതുന്ന v2 deploy ചെയ്ത്, പഴയ rows ചെറിയ batches ആയി backfill ചെയ്യുന്നു.",
         activeNodeIds: ["expand", "dual"],
         activeEdgeIds: ["m1"],
         packet: { edgeId: "m1", label: "sync", tone: "warn" },
@@ -7340,6 +7622,7 @@ ALTER TABLE events VALIDATE CONSTRAINT events_email_nn;`,
       {
         badge: "3 · Contract",
         caption: "After switching reads and confirming zero errors, remove the old column cleanly.",
+        mlCaption: "Reads മാറ്റി error ഇല്ലെന്ന് ഉറപ്പാക്കിയ ശേഷം പഴയ column സുരക്ഷിതമായി നീക്കം ചെയ്യുന്നു.",
         activeNodeIds: ["switch", "contract"],
         activeEdgeIds: ["m2", "m3"],
         packet: { edgeId: "m3", label: "drop old", tone: "ok" },
@@ -7397,11 +7680,16 @@ const BTREE_LSM_MVCC_ADV_CARD: StudyCard = {
         plain: "Postgres cleanup removing dead row versions from updates/deletes.",
       },
     ],
-    realWorldUse: "Postgres (B-tree + WAL + MVCC), RocksDB/Cassandra (LSM).",
+    realWorldUse:
+      "Real example — Cassandra/RocksDB vs Postgres: Postgres uses a B-tree + WAL + MVCC — ideal for SkillForge and ecommerce orders where you need fast, predictable reads, range queries, and ACID joins. Cassandra and RocksDB use an LSM tree — ideal when ingesting 200,000 IoT sensor metrics or chat logs per second, because writes append sequentially straight into an in-memory MemTable, flush out as sorted SSTable files, and tidy up later via compaction. Keep the pieces clear: WAL is the append-only safety diary written FIRST (so crashes never lose committed writes), separate from the B-tree or LSM data files.",
     edgeCases: [
-      "LSM compaction spikes hurting tail latency and temporarily doubling disk usage.",
-      "Postgres MVCC bloat if autovacuum lags or an old transaction pins snapshots open.",
-      "Write amplification: updating 1 indexed column on a Postgres row writes a new heap tuple plus updates every index.",
+      "Postgres MVCC bloat after heavy updates: Picture crossing out a sentence and rewriting it on a brand-new sheet every time you fix one typo. Every Postgres UPDATE leaves an obsolete dead tuple behind until autovacuum sweeps it away. Fix: monitor n_dead_tup and keep transactions short so bloat stays tiny.",
+      "LSM compaction spikes slowing reads: Picture sorting 50 messy notebooks into 1 clean binder right while customers are waiting in line. Background compaction burns disk I/O and temporarily uses extra disk space, spiking p99 tail latency. Fix: keep generous free disk headroom and tune compaction throttling.",
+      "Write amplification on over-indexed Postgres rows: Picture editing 1 friend's phone number and having to update 12 separate printed directories too. Updating an indexed column writes a fresh heap tuple AND updates every index (whereas editing an unindexed column can use a fast HOT update). Fix: drop unused indexes.",
+    ],
+    seniorEdgeCases: [
+      "One forgotten transaction pinning xmin forever: A single idle-in-transaction BEGIN tab left open for hours stops VACUUM from cleaning ANY dead row created after that snapshot — blowing up table size across the whole DB. Fix: set idle_in_transaction_session_timeout and send long analytics reads to a replica.",
+      "Read amplification & Bloom filters in LSM trees: Looking up one key in an LSM database may check the MemTable plus several SSTables on disk. Engines attach tiny Bloom filters to every SSTable so reads immediately skip files that definitely do not contain the key.",
     ],
     codeExample: {
       language: "sql",
@@ -7459,8 +7747,8 @@ ORDER BY n_dead_tup DESC;`,
           "A Postgres orders table doubles in disk size after heavy UPDATE churn even though row count stayed flat.",
         choices: [
           "MVCC dead tuple bloat (tune autovacuum)",
-          "DNS negative caching",
-          "TCP TIME_WAIT exhaustion",
+          "LSM compaction stall",
+          "Missing B-tree index on id",
         ],
         answer: "MVCC dead tuple bloat (tune autovacuum)",
         why: "Every UPDATE writes a new row version under MVCC; stale versions linger until VACUUM runs.",
@@ -7516,7 +7804,7 @@ ORDER BY n_dead_tup DESC;`,
         analogy:
           "B-tree ഒരു binder-ൽ തിരുത്തി എഴുതുന്നത് പോലെ. LSM വേഗത്തിൽ notepad-ൽ എഴുതി പിന്നീട് അടുക്കുന്നതുപോലെ.",
         realWorldUse:
-          "Postgres (B-tree + WAL + MVCC) transactional apps-ലും, RocksDB/Cassandra (LSM) heavy write logs/metrics-ലും ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — Cassandra/RocksDB vs Postgres: Postgres B-tree + WAL + MVCC ഉപയോഗിക്കുന്നു — SkillForge, ecommerce orders പോലെ വേഗമുള്ള reads, range scans, ACID joins വേണ്ടയിടത്ത് മികച്ചത്. Cassandra/RocksDB LSM tree ഉപയോഗിക്കുന്നു — സെക്കന്റിൽ 2 ലക്ഷം IoT sensor metrics അല്ലെങ്കിൽ logs എഴുതാൻ മികച്ചത്, കാരണം writes ആദ്യം MemTable-ൽ (RAM) ചേർത്ത് പിന്നീട് SSTables ആയി disk-ലേക്ക് എഴുതി compaction വഴി അടുക്കുന്നു. വ്യത്യാസം വ്യക്തമാണ്: WAL എന്നത് crash സുരക്ഷയ്ക്ക് ആദ്യം എഴുതുന്ന append-only ഡയറി മാത്രമാണ് — B-tree അല്ലെങ്കിൽ LSM ഫയലുകൾക്ക് പുറത്തുള്ള സുരക്ഷാ പാളി.",
         thinkFirst: [
           {
             question: "പ്രധാനമായും write-heavy time-series അല്ലെങ്കിൽ events ആണോ?",
@@ -7548,9 +7836,13 @@ ORDER BY n_dead_tup DESC;`,
         complexityOrCost: "B-tree: fast reads · LSM: fast writes",
         commonTrap: "Postgres MVCC bloat ഉം VACUUM-ഉം മറക്കുന്നത്.",
         edgeCases: [
-          "LSM compaction spikes tail latency കൂട്ടുകയും താൽക്കാലികമായി disk ഇരട്ടിയാക്കുകയും ചെയ്യും.",
-          "autovacuum വൈകുകയോ പഴയ transaction open ആയി കിടക്കുകയോ ചെയ്താൽ MVCC bloat ഉണ്ടാകും.",
-          "Postgres-ൽ 1 column update ചെയ്താൽ പോലും പുതിയ tuple ഉം എല്ലാ indexes-ഉം update ചെയ്യേണ്ടി വരും.",
+          "Heavy updates കാരണമുള്ള Postgres MVCC bloat: ഒരു അക്ഷരത്തെറ്റ് തിരുത്തുമ്പോൾ പഴയ പേജ് വെട്ടി പുതിയ പേജിൽ വീണ്ടും എഴുതുന്നതുപോലെ. ഓരോ UPDATE-ഉം autovacuum വൃത്തിയാക്കും വരെ dead tuple ആയി കിടക്കും. പരിഹാരം: n_dead_tup നിരീക്ഷിക്കുകയും transactions ചെറുതാക്കി വയ്ക്കുകയും ചെയ്യുക.",
+          "LSM compaction spikes വേഗത കുറയ്ക്കുന്നത്: ആളുകൾ വരി നിൽക്കുമ്പോൾ 50 നോട്ടുബുക്കുകൾ ഒരൊറ്റ ഫയലിലേക്ക് അടുക്കാൻ തുടങ്ങുന്നതുപോലെ. Compaction disk I/O തിന്നുകയും p99 tail latency കൂട്ടുകയും ചെയ്യും. പരിഹാരം: മതിയായ free disk space വയ്ക്കുക, compaction throttle tune ചെയ്യുക.",
+          "അധികം indexes ഉള്ള Postgres-ൽ write amplification: ഒരു നമ്പർ മാറ്റാൻ 12 ഡയറക്ടറികൾ തിരുത്തുന്നതുപോലെ. Indexed column update ചെയ്താൽ പുതിയ row-ഉം എല്ലാ indexes-ഉം മാറണം (index ഇല്ലാത്ത column ആണെങ്കിൽ വേഗമുള്ള HOT update മതി). പരിഹാരം: ഉപയോഗിക്കാത്ത indexes കളയുക.",
+        ],
+        seniorEdgeCases: [
+          "മറന്നുപോയ ഒരു open transaction xmin തടഞ്ഞുവയ്ക്കുന്നത്: മണിക്കൂറുകളോളം അടയ്ക്കാത്ത ഒരൊറ്റ idle BEGIN session കാരണം അതിനു ശേഷം വന്ന dead rows ഒന്നും VACUUM-ന് കളയാൻ പറ്റാതെ DB bloat ആകും. പരിഹാരം: idle_in_transaction_session_timeout സെറ്റ് ചെയ്യുക.",
+          "LSM read amplification & Bloom filters: ഒരു key തിരയുമ്പോൾ MemTable-ഉം പല SSTables-ഉം നോക്കേണ്ടി വരാം. അതിനാൽ Bloom filters ഉപയോഗിച്ച് ആ key തീർച്ചയായും ഇല്ലാത്ത ഫയലുകൾ വേഗം ഒഴിവാക്കുന്നു.",
         ],
         interview: {
           howItIsAsked: [
@@ -7611,8 +7903,8 @@ ORDER BY n_dead_tup DESC;`,
           {
             scenario: "Row count മാറിയിട്ടും heavy UPDATE കാരണം Postgres table disk size ഇരട്ടിയായി.",
             choices: [
-              "DNS negative caching",
-              "TCP TIME_WAIT exhaustion",
+              "LSM compaction stall",
+              "Missing B-tree index on id",
               "MVCC dead tuple bloat (tune autovacuum)",
             ],
             answer: "MVCC dead tuple bloat (tune autovacuum)",
@@ -7685,11 +7977,16 @@ const QUERY_PLANNERS_ADV_CARD: StudyCard = {
       { term: "Hash Join", plain: "Fast for medium/large unsorted equality joins." },
       { term: "Merge Join", plain: "Zips two already-sorted inputs fast." },
     ],
-    realWorldUse: "Tuning slow dashboards, checking index adoption after migrations.",
+    realWorldUse:
+      "Real example — debugging a slow SkillForge / ecommerce analytics query: Your dashboard suddenly jumps from 20 ms to 3 seconds. Instead of guessing indexes, you run EXPLAIN (ANALYZE, BUFFERS) and read it bottom-up like a GPS route replay. You spot estimated rows=5 vs actual rows=420,000 (stale statistics) triggering a painful Nested Loop, plus Sort Method: external merge Disk (spilling out of RAM). Running ANALYZE and adding a matching composite index brings it back to 4 ms. Keep the distinction sharp: plain EXPLAIN only guesses the route without touching data; EXPLAIN ANALYZE genuinely drives the route (executes the SQL!).",
     edgeCases: [
-      "EXPLAIN ANALYZE genuinely executes writes unless wrapped in BEGIN ... ROLLBACK.",
-      "Stale statistics causing Postgres to pick a catastrophic Nested Loop over 1M rows.",
-      "Sort Method: external merge Disk revealing work_mem is too small for the query.",
+      "Running EXPLAIN ANALYZE on a live DELETE or UPDATE: Picture test-driving a bulldozer inside a real house! Because ANALYZE actually executes the statement, it permanently deletes or modifies real rows. Fix: wrap write queries inside BEGIN; EXPLAIN (ANALYZE, BUFFERS) ...; ROLLBACK;.",
+      "Stale statistics tricking the planner: Picture a GPS following last year's empty-road map during a stadium concert. When estimated rows=5 vs actual rows=420,000, Postgres picks a catastrophic Nested Loop instead of a Hash Join. Fix: run ANALYZE table_name after bulk loads.",
+      "Sorts spilling onto slow disk: Picture sorting 5,000 receipts on a tiny tray so you spread them across the floor. Seeing Sort Method: external merge Disk means work_mem ran out. Fix: add a matching ORDER BY index or bump work_mem carefully for that query.",
+    ],
+    seniorEdgeCases: [
+      "Cold vs warm cache illusion (BUFFERS): Your first run might take 200 ms (reading disk via shared read) while your second run takes 2 ms (served from RAM via shared hit). Always inspect BUFFERS page counts — never celebrate speed from a warm cache alone.",
+      "Per-node work_mem multiplication: work_mem is NOT a total cap per server or even per query — every sort/hash step (multiplied by parallel workers!) can allocate up to work_mem. Setting it way too high globally can trigger OOM crashes under concurrent load.",
     ],
     codeExample: {
       language: "sql",
@@ -7735,16 +8032,20 @@ DELETE FROM expired_sessions WHERE expires_at < NOW();
       {
         scenario:
           "EXPLAIN shows estimated rows=5 while actual rows=420,000, causing a terrible Nested Loop plan.",
-        choices: ["Run ANALYZE to refresh table stats", "Enable TLS 1.3 0-RTT", "Raise ulimit -n"],
+        choices: [
+          "Run ANALYZE to refresh table stats",
+          "Raise work_mem to 4 GB",
+          "Force Seq Scan via enable_indexscan",
+        ],
         answer: "Run ANALYZE to refresh table stats",
         why: "Stale planner statistics trick Postgres into picking the wrong join algorithm.",
       },
       {
         scenario: "EXPLAIN (ANALYZE, BUFFERS) prints 'Sort Method: external merge Disk: 82400kB'.",
         choices: [
-          "Switch to UDP",
+          "Run VACUUM FULL on table",
           "Add matching index ORDER BY or raise work_mem",
-          "Add Read Replica lag cookie",
+          "Disable autovacuum temporarily",
         ],
         answer: "Add matching index ORDER BY or raise work_mem",
         why: "External merge Disk means the sort spilled out of RAM onto slow disk.",
@@ -7798,7 +8099,7 @@ DELETE FROM expired_sessions WHERE expires_at < NOW();
         whyItMatters: "Estimated vs actual row വ്യത്യാസം കണ്ടാൽ ANALYZE ഓടിക്കണം.",
         analogy: "Query സഞ്ചരിച്ച വഴി കാണിക്കുന്ന GPS replay പോലെയാണ്.",
         realWorldUse:
-          "Slow dashboards tune ചെയ്യാനും migrations കഴിഞ്ഞ ശേഷം index ശരിക്കും ഉപയോഗിക്കുന്നുണ്ടോ എന്ന് ഉറപ്പാക്കാനും EXPLAIN സഹായിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — slow SkillForge / ecommerce dashboard query debug ചെയ്യുന്നത്: ഒരു page പെട്ടെന്ന് 20 ms-ൽ നിന്ന് 3 സെക്കന്റായി. Blind ആയി index ചേർക്കാതെ EXPLAIN (ANALYZE, BUFFERS) ഓടിച്ച് താഴെ നിന്ന് മുകളിലേക്ക് വായിക്കുക. അവിടെ estimated rows=5 vs actual rows=420,000 (stale statistics) കാരണം slow Nested Loop-ഉം, Sort Method: external merge Disk-ഉം കാണാം. ANALYZE ഓടിച്ച് ശരിയായ composite index ഇട്ടാൽ 4 ms ആകും. വ്യത്യാസം ഓർക്കുക: plain EXPLAIN വഴി ഊഹിക്കുക മാത്രമേ ചെയ്യൂ; EXPLAIN ANALYZE query ശരിക്കും ഓടിക്കും!",
         thinkFirst: [
           {
             question: "Estimated rows ഉം actual rows ഉം തമ്മിൽ വലിയ വ്യത്യാസമുണ്ടോ?",
@@ -7826,9 +8127,13 @@ DELETE FROM expired_sessions WHERE expires_at < NOW();
         complexityOrCost: "EXPLAIN ANALYZE query യഥാർത്ഥത്തിൽ ഓടിക്കും!",
         commonTrap: "ROLLBACK ഇല്ലാതെ DELETE-ൽ EXPLAIN ANALYZE ഓടിക്കുന്നത്.",
         edgeCases: [
-          "BEGIN ... ROLLBACK ഇല്ലെങ്കിൽ EXPLAIN ANALYZE writes യഥാർത്ഥത്തിൽ നടത്തും.",
-          "Stale statistics കാരണം 1M rows-ൽ Nested Loop തിരഞ്ഞെടുത്ത് slow ആകാം.",
-          "Sort Method: external merge Disk വന്നാൽ work_mem കുറവാണെന്ന് അർത്ഥം.",
+          "Live DELETE/UPDATE-ൽ EXPLAIN ANALYZE ഓടിക്കുന്നത്: യഥാർത്ഥ വീട്ടിൽ ബുൾഡോസർ ടെസ്റ്റ് ഡ്രൈവ് ചെയ്യുന്നത് പോലെ! ANALYZE query ശരിക്കും ഓടിക്കുന്നതിനാൽ rows സ്ഥിരമായി delete/update ആകും. പരിഹാരം: BEGIN; EXPLAIN (ANALYZE, BUFFERS) ...; ROLLBACK; ഉപയോഗിക്കുക.",
+          "Stale statistics planner-നെ കബളിപ്പിക്കുന്നത്: വലിയ തിരക്കുള്ള ദിവസം കഴിഞ്ഞ വർഷത്തെ റോഡ് മാപ്പ് നോക്കി വഴി തിരഞ്ഞെടുക്കുന്ന GPS പോലെ. estimated rows=5 vs actual rows=420,000 ആയാൽ Hash Join-ന് പകരം slow Nested Loop തിരഞ്ഞെടുക്കും. പരിഹാരം: bulk load-ന് ശേഷം ANALYZE ഓടിക്കുക.",
+          "Sort RAM തികയാതെ disk-ലേക്ക് പോകുന്നത്: ചെറിയ ട്രേയിൽ 5,000 ബില്ലുകൾ അടുക്കാൻ പറ്റാതെ തറയിൽ നിരത്തുന്നത് പോലെ. Sort Method: external merge Disk കണ്ടാൽ work_mem കുറവാണെന്ന് അർത്ഥം. പരിഹാരം: ORDER BY index ചേർക്കുക അല്ലെങ്കിൽ query-ക്ക് മാത്രമായി work_mem കൂട്ടുക.",
+        ],
+        seniorEdgeCases: [
+          "Cold vs warm cache തെറ്റിദ്ധാരണ (BUFFERS): ആദ്യ തവണ disk-ൽ നിന്ന് വായിച്ചത് (shared read) 200 ms ആണെങ്കിൽ, രണ്ടാം തവണ RAM-ൽ നിന്ന് (shared hit) 2 ms കിട്ടും. സമയം മാത്രം നോക്കാതെ BUFFERS counts കൂടി പരിശോധിക്കുക.",
+          "work_mem പെരുകി OOM വരുന്നത്: work_mem server മുഴുവനുമുള്ള പരിധിയല്ല — ഒരു query-യിലെ ഓരോ sort/hash ഘട്ടത്തിനും (കൂടാതെ parallel workers-നും!) ഇത് വെവ്വേറെ എടുക്കാം. Globally വളരെ ഉയർന്ന work_mem വെച്ചാൽ OOM crash വരാം.",
         ],
         interview: {
           howItIsAsked: [
@@ -7880,8 +8185,8 @@ DELETE FROM expired_sessions WHERE expires_at < NOW();
           {
             scenario: "EXPLAIN-ൽ estimated rows=5, actual rows=420,000 — മോശം Nested Loop.",
             choices: [
-              "Enable TLS 1.3 0-RTT",
-              "Raise ulimit -n",
+              "Raise work_mem to 4 GB",
+              "Force Seq Scan via enable_indexscan",
               "Run ANALYZE to refresh table stats",
             ],
             answer: "Run ANALYZE to refresh table stats",
@@ -7891,8 +8196,8 @@ DELETE FROM expired_sessions WHERE expires_at < NOW();
             scenario: "EXPLAIN-ൽ 'Sort Method: external merge Disk: 82400kB' കാണുന്നു.",
             choices: [
               "Add matching index ORDER BY or raise work_mem",
-              "Add Read Replica lag cookie",
-              "Switch to UDP",
+              "Disable autovacuum temporarily",
+              "Run VACUUM FULL on table",
             ],
             answer: "Add matching index ORDER BY or raise work_mem",
             why: "RAM തികയാതെ sort disk-ലേക്ക് spill ചെയ്തതാണ് കാരണം.",
@@ -7942,9 +8247,9 @@ const CAP_PACELC_CARD: StudyCard = {
     "Saying 'pick any 2 of C, A, P' as if you can opt out of network partitions — P happens whether you like it or not, so during P the real choice is CP vs AP.",
   guide: {
     whatIsIt:
-      "CAP states that during a network partition (P), a distributed data store can guarantee either every read returns the latest write (C) or every non-failing node responds (A), not both. PACELC adds: Else (when the network is healthy), trade Latency vs Consistency.",
+      "CAP states that during a network partition (P), a distributed database can guarantee either every read returns the latest write (Consistency, C) or every working server replies (Availability, A), never both. PACELC finishes the story: Else (E — when the network is healthy), you still trade Latency vs Consistency. You never opt out of P — your system config decides sync vs async replication on normal days and quorum vs local writes during a split.",
     whyItMatters:
-      "A classic UX bug is eventual consistency right after a user edits their own profile — they refresh and see their old name! Fixing that with read-your-writes (primary pin or version token) gives fast reads without confusing users.",
+      "Choosing wrong either silently loses money (two withdrawals spending the same balance) or frustrates users (editing a profile, refreshing, and seeing the old name from a lagging read replica). Knowing CAP, PACELC, and read-your-writes lets you give each feature the exact right promise.",
     thinkFirst: [
       {
         question:
@@ -7960,15 +8265,16 @@ const CAP_PACELC_CARD: StudyCard = {
       },
     ],
     howItWorks: [
-      "Normal operation (E): replicate synchronously for consistency (higher Latency) or asynchronously for speed (lower Latency).",
-      "Network split (P): node A cannot reach node B to confirm writes.",
-      "CP choice: minority side rejects requests so conflicting balances never happen.",
-      "AP choice: both sides accept requests and reconcile later (watch out for split-brain!).",
+      "Normal day (E in PACELC): replicate synchronously for strong consistency (higher Latency) or asynchronously for speed (lower Latency).",
+      "Network split (P in CAP): Server A cannot reach Server B to confirm writes.",
+      "CP choice: the cut-off minority side refuses requests so conflicting balances never happen.",
+      "AP choice: both sides accept requests to stay online and reconcile differences later (watch out for split-brain or silent overwrites!).",
+      "Middle ground (read-your-writes): keep fast replicas for everyone else, while pinning a user who just edited their own row to the primary for ~5 seconds.",
     ],
     wordsToKnow: [
       {
         term: "Partition (P)",
-        plain: "Network cable/switch drop splitting servers that cannot talk.",
+        plain: "Network cable or switch drop splitting servers that cannot talk.",
       },
       {
         term: "Linearizability (strong)",
@@ -7988,12 +8294,16 @@ const CAP_PACELC_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Banking ledgers & Raft/etcd (CP), shopping carts/DNS/social feeds (AP), and pinning a user to Postgres primary right after profile save (read-your-writes).",
+      "Real example — ATM/bank balance (CP) vs Instagram likes (AP): When an ATM loses contact with the bank's main ledger during a network split, it chooses CP and refuses to dispense cash — waiting safely beats letting one customer withdraw the same money from two ATMs. When an Instagram datacenter splits, likes choose AP and stay online — showing 1,042 likes instead of 1,045 for two seconds hurts nobody, and replicas converge afterward. And for your own profile bio edit, apps layer read-your-writes by pinning just YOUR reads to the Postgres primary for 5 seconds so you never refresh and see your old name. Remember: CP, AP, and read-your-writes are sibling guarantees tuned per feature, not one single switch for the whole company.",
     edgeCases: [
-      "Replication lag right after profile update — fix with read-your-writes (primary pin or cookie version token).",
-      "Split-brain where two sides both act as leader (prevent with quorum/fencing tokens).",
-      "Linearizability vs sequential consistency: linearizability requires every read to respect real-time wall order (sees the latest write globally); sequential consistency only requires all nodes to agree on one logical order, even if slightly lagging behind real time.",
-      "PACELC applies even when there is ZERO outage (sync replication adds RTT every write).",
+      "Old name after saving your profile (replica lag): Picture handing a form to Desk A, then immediately checking Desk B before the courier walks over. In code, your write hits primaryDb while your immediate refresh hits a lagging readReplicaDb. Fix: use read-your-writes by setting a short cookie/token that routes that user to primaryDb for ~5 seconds.",
+      "Saying I pick CA and skip P: Picture designing a bridge assuming storms never happen. Real switches, cables, and cloud zones always drop packets, so P is forced on you. Fix: decide CP vs AP for outage moments, and decide Latency vs Consistency (PACELC) for healthy days.",
+      "Silent overwrites when merging offline edits: Picture two friends editing the same shared note offline, and saving the later clock time erases the first person's paragraph. In AP systems, last-write-wins drops real edits silently. Fix: merge safely with versions or CRDTs, or use CP/quorum writes for critical records.",
+    ],
+    seniorEdgeCases: [
+      "Split-brain dual leaders: Picture two store managers cut off by a dead phone line who both unlock the safe and spend the same cash. In code, two nodes both act as leader after a partition. Fix: require a majority quorum (e.g., 2 of 3) to accept writes and pair leader leases with monotonic fencing tokens.",
+      "Linearizability vs sequential consistency: Picture a live sports broadcast (every viewer sees the goal right after it happens in real time) vs everyone watching the same recorded playlist at slightly different minutes (same order, slightly behind real time). Linearizability pays extra cross-node RTT for global real-time freshness; pick it only when business logic truly demands it.",
+      "PACELC costs even with zero outages: Picture needing your partner to sign every check before mailing it — even on sunny days, waiting adds a round trip. Sync replication guarantees zero lost writes on crash, while async stays fast at the cost of a small replication-lag window.",
     ],
     codeExample: {
       language: "js",
@@ -8077,6 +8387,12 @@ function pickDb(req) {
           sampleAnswer:
             "Linearizability enforces real-time ordering — once a write completes, every later read anywhere sees it. Sequential consistency only guarantees every node sees writes in the same logical order, even if one replica lags behind real time.",
         },
+        {
+          question:
+            "In a real e-commerce app, can one system mix CP and AP choices across different features?",
+          sampleAnswer:
+            "Yes — that is how production systems actually work. Inventory reservation and payment ledgers run strongly consistent (CP) so we never double-sell or double-charge, while product reviews, view counts, and recommendation feeds accept eventual consistency (AP) so pages stay fast and available during partial outages.",
+        },
       ],
     },
     quiz: {
@@ -8107,30 +8423,31 @@ function pickDb(req) {
         oneLiner:
           "Network partition (P) വരുമ്പോൾ Consistency (CP) അല്ലെങ്കിൽ Availability (AP) തിരഞ്ഞെടുക്കണം. സാധാരണ സമയത്ത് (PACELC) Latency vs Consistency ആണ് trade-off.",
         whatIsIt:
-          "CAP: network മുറിഞ്ഞാൽ ഏറ്റവും പുതിയ ഡാറ്റ (C) അല്ലെങ്കിൽ എല്ലാവർക്കും മറുപടി (A) — രണ്ടും ഒരുമിച്ച് പറ്റില്ല. PACELC: network ശരിയായിരിക്കുമ്പോഴും വേഗത vs കൃത്യത തീരുമാനിക്കണം.",
+          "CAP: network മുറിഞ്ഞാൽ (P) എല്ലാവർക്കും ഏറ്റവും പുതിയ ഡാറ്റ (C) അല്ലെങ്കിൽ പ്രവർത്തിക്കുന്ന എല്ലാ servers-ന്റെയും മറുപടി (A) — രണ്ടും ഒരുമിച്ച് പറ്റില്ല. PACELC ബാക്കി കഥ പറയുന്നു: സാധാരണ സമയത്തും (E) വേഗത (Latency) vs കൃത്യത (Consistency) തിരഞ്ഞെടുക്കണം. P ഒഴിവാക്കാൻ കഴിയില്ല — sync/async replication ക്രമീകരണമാണ് ഈ തീരുമാനം നിയന്ത്രിക്കുന്നത്.",
         whyItMatters:
-          "Profile save ചെയ്ത ഉടനെ refresh ചെയ്യുമ്പോൾ പഴയ പേര് കാണുന്ന lag bug പരിഹരിക്കാൻ read-your-writes ഉപയോഗിക്കാം.",
+          "തെറ്റായ തിരഞ്ഞെടുപ്പ് പണം നഷ്ടപ്പെടുത്താം (ഇരട്ട withdrawal), അല്ലെങ്കിൽ profile save ചെയ്ത് refresh ചെയ്യുമ്പോൾ പഴയ പേര് കാണുന്ന lag bug ഉണ്ടാക്കാം. ഓരോ feature-നും ശരിയായ consistency നൽകാൻ CAP/PACELC അറിയണം.",
         analogy:
-          "രണ്ട് ബാങ്ക് ശാഖകൾ തമ്മിലുള്ള ഫോൺ ലൈൻ മുറിഞ്ഞു: പണം കൊടുക്കാതെ കാത്തിരിക്കൽ (CP), അല്ലെങ്കിൽ കൊടുത്ത് പിന്നീട് കണക്ക് ശരിയാക്കൽ (AP).",
+          "രണ്ട് ബാങ്ക് ശാഖകൾ തമ്മിലുള്ള ഫോൺ ലൈൻ മുറിഞ്ഞു: പണം കൊടുക്കാതെ കാത്തിരിക്കൽ (CP — സുരക്ഷിത ബാലൻസ്), അല്ലെങ്കിൽ കൊടുത്ത് പിന്നീട് കണക്ക് ശരിയാക്കൽ (AP — എപ്പോഴും തുറന്നിരിക്കും).",
         realWorldUse:
-          "Banking ledgers, Raft/etcd എന്നിവയ്ക്ക് CP; shopping carts, DNS, social feeds എന്നിവയ്ക്ക് AP; profile edit ചെയ്ത ഉടൻ Postgres primary-ലേക്ക് pin ചെയ്യാൻ read-your-writes എന്നിവ ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — ATM/ബാങ്ക് ബാലൻസ് (CP) vs Instagram likes (AP): Network split സമയത്ത് ATM പ്രധാന ledger-മായി ബന്ധം വിട്ടാൽ CP തിരഞ്ഞെടുത്ത് പണം നൽകുന്നത് നിർത്തും — രണ്ട് ATM-കളിൽ നിന്ന് ഒരേ പണം എടുക്കുന്നത് തടയാൻ കാത്തിരിക്കുന്നതാണ് സുരക്ഷിതം. എന്നാൽ Instagram likes-ൽ AP ആണ് — 1,042-ന് പകരം 1,045 കാണിച്ചാലും കുഴപ്പമില്ല, പിന്നീട് എല്ലാം ശരിയാകും. Profile bio edit ചെയ്ത ഉടൻ പഴയ പേര് കാണാതിരിക്കാൻ ആ user-ന്റെ reads മാത്രം 5 സെക്കന്റ് Postgres primary-ലേക്ക് pin ചെയ്യും (read-your-writes).",
         thinkFirst: [
           {
             question: "പഴയ ഡാറ്റ കാണിച്ചാൽ പണം/security തെറ്റുമോ?",
-            ifYes: "CP തിരഞ്ഞെടുക്കുക.",
-            ifNo: "AP തിരഞ്ഞെടുക്കുക.",
+            ifYes: "CP തിരഞ്ഞെടുക്കുക (conflicting writes തടയുക).",
+            ifNo: "AP തിരഞ്ഞെടുക്കുക (online ആയി തുടർന്ന് പിന്നീട് sync ചെയ്യുക).",
           },
           {
             question: "User താൻ മാറ്റിയ ഡാറ്റ ഉടനെ കാണണോ?",
-            ifYes: "Read-your-writes (primary pin).",
-            ifNo: "Replica-ൽ നിന്ന് വേഗം വായിക്കുക.",
+            ifYes: "Read-your-writes (കുറച്ച് സെക്കന്റ് primary pin ചെയ്യുക).",
+            ifNo: "Read replica-ൽ നിന്ന് വേഗം വായിക്കുക.",
           },
         ],
         howItWorks: [
-          "സാധാരണ സമയം (E): sync vs async replication.",
-          "Partition (P): nodes സംസാരിക്കാൻ പറ്റില്ല.",
-          "CP: conflict ഒഴിവാക്കാൻ നിരസിക്കുന്നു.",
-          "AP: രണ്ടും സ്വീകരിച്ച് പിന്നീട് sync ചെയ്യുന്നു.",
+          "സാധാരണ ദിവസം (E): കൃത്യതയ്ക്ക് sync replication (Latency കൂടും) അല്ലെങ്കിൽ വേഗതയ്ക്ക് async replication.",
+          "Network split (P): Server A-യ്ക്കും B-യ്ക്കും പരസ്പരം സംസാരിക്കാൻ പറ്റില്ല.",
+          "CP: conflict ഒഴിവാക്കാൻ minority ഭാഗം requests നിരസിക്കുന്നു.",
+          "AP: രണ്ടു ഭാഗവും സ്വീകരിച്ച് പിന്നീട് merge ചെയ്യുന്നു (split-brain ശ്രദ്ധിക്കുക).",
+          "Read-your-writes: മറ്റുള്ളവർ replicas വായിക്കുമ്പോൾ, edit ചെയ്ത user മാത്രം 5s primary വായിക്കുന്നു.",
         ],
         wordsToKnow: [
           { term: "Partition (P)", plain: "Servers തമ്മിലുള്ള network ബന്ധം മുറിയുന്നത്." },
@@ -8143,10 +8460,14 @@ function pickDb(req) {
         complexityOrCost: "Strong: അധിക RTT · Eventual: വേഗതയുള്ളത്",
         commonTrap: "Network partition ഒഴിവാക്കാൻ കഴിയുമെന്ന് കരുതുന്നത്.",
         edgeCases: [
-          "Profile update കഴിഞ്ഞ ഉടൻ replica lag വരാം — read-your-writes (primary pin അല്ലെങ്കിൽ version token) വഴി പരിഹരിക്കുക.",
-          "രണ്ട് nodes ഒരേ സമയം leader ആകുന്ന split-brain (quorum/fencing tokens വഴി തടയുക).",
-          "Linearizability vs sequential consistency: linearizability യഥാർത്ഥ സമയ ക്രമം (real-time order) പാലിച്ച് ഏറ്റവും പുതിയ write ഉറപ്പാക്കുന്നു; sequential consistency എല്ലാ nodes-ഉം ഒരേ logical order കാണുമെന്ന് മാത്രമേ ഉറപ്പാക്കൂ.",
-          "Outage ഇല്ലാത്ത സാധാരണ സമയത്തും PACELC ബാധകമാണ് (sync replication ഓരോ write-ലും RTT കൂട്ടും).",
+          "Profile save ചെയ്ത ഉടൻ പഴയ പേര് (replica lag): Desk A-യിൽ അപേക്ഷ കൊടുത്ത് ദൂതൻ എത്തും മുൻപ് Desk B-യിൽ ചോദിക്കുന്നതുപോലെ. Write primaryDb-യിൽ പോയാലും ഉടനെയുള്ള refresh lagging readReplicaDb-യിൽ പോകും. പരിഹാരം: read-your-writes വഴി ആ user-നെ 5 സെക്കന്റ് primaryDb-ലേക്ക് pin ചെയ്യുക.",
+          "'CA തിരഞ്ഞെടുത്ത് P ഒഴിവാക്കാം' എന്ന തെറ്റിദ്ധാരണ: കൊടുങ്കാറ്റ് വരില്ലെന്ന് കരുതി പാലം പണിയുന്നതുപോലെയാണ്. യഥാർത്ഥ network-ൽ cables/switches എപ്പോഴും fail ആകും. പരിഹാരം: outage സമയത്ത് CP vs AP, സാധാരണ സമയത്ത് Latency vs Consistency തീരുമാനിക്കുക.",
+          "Offline edits നിശബ്ദമായി മാഞ്ഞുപോകുന്നത്: രണ്ട് സുഹൃത്തുക്കൾ offline-ൽ ഒരേ നോട്ട് തിരുത്തിയാൽ, അവസാന സമയം മാത്രം നോക്കി സേവ് ചെയ്യുന്നത് ആദ്യത്തേയാളുടെ മാറ്റം കളയും. പരിഹാരം: versions അല്ലെങ്കിൽ CRDTs ഉപയോഗിച്ച് merge ചെയ്യുക.",
+        ],
+        seniorEdgeCases: [
+          "Split-brain ഇരട്ട leaders: ഫോൺ ലൈൻ മുറിഞ്ഞ രണ്ട് മാനേജർമാർ രണ്ടുപേരും ഒരേ കാഷ് ബോക്സ് തുറന്ന് പണം ചിലവാക്കുന്നതുപോലെ. രണ്ട് nodes-ഉം താനാണ് leader എന്ന് കരുതും. പരിഹാരം: majority quorum-ഉം monotonic fencing tokens-ഉം ഉപയോഗിക്കുക.",
+          "Linearizability vs sequential consistency: Live കളി കാണുന്നതുപോലെ (എല്ലാവരും ഉടൻ തന്നെ ഒരേ കാര്യം കാണും) vs റെക്കോർഡ് ചെയ്ത playlist ഒരേ ക്രമത്തിൽ വ്യത്യസ്ത സമയങ്ങളിൽ കാണുന്നത്. Linearizability-യ്ക്ക് അധിക RTT ചെലവുണ്ട് — ശരിക്കും ആവശ്യമുള്ളിടത്ത് മാത്രം തിരഞ്ഞെടുക്കുക.",
+          "Outage ഇല്ലാത്ത ദിവസവും PACELC ബാധകമാണ്: ഓരോ ചെക്കിനും പങ്കാളിയുടെ ഒപ്പിനായി കാത്തുനിൽക്കുന്നതുപോലെ. Sync replication എല്ലാ writes-ലും RTT കൂട്ടുന്നു; പക്ഷേ server crash ആയാൽ ഡാറ്റ നഷ്ടപ്പെടില്ല.",
         ],
         interview: {
           howItIsAsked: [
@@ -8163,6 +8484,11 @@ function pickDb(req) {
               question: "Linearizability-ഉം sequential consistency-ഉം തമ്മിൽ എന്താണ് വ്യത്യാസം?",
               sampleAnswer:
                 "Linearizability real-time order പാലിച്ച് എവിടെ നിന്ന് വായിച്ചാലും ഏറ്റവും പുതിയ write ഉറപ്പാക്കുന്നു. Sequential consistency എല്ലാ nodes-ഉം ഒരേ logical order-ൽ writes കാണണമെന്ന് മാത്രമേ നിർബന്ധിക്കൂ.",
+            },
+            {
+              question: "ഒരു യഥാർത്ഥ e-commerce ആപ്പിൽ CP-ഉം AP-ഉം ഒരുമിച്ച് ഉപയോഗിക്കാമോ?",
+              sampleAnswer:
+                "തീർച്ചയായും — payment, inventory പോലുള്ളവയ്ക്ക് CP വേണം (double charge ഒഴിവാക്കാൻ). Product reviews, view counts പോലുള്ളവയ്ക്ക് AP/eventual consistency മതി (വേഗതയും uptime-ഉം കിട്ടാൻ).",
             },
           ],
         },
@@ -8242,29 +8568,37 @@ function pickDb(req) {
     },
   },
   visual: {
-    kind: "compare",
+    kind: "flow",
     title: "Network link cuts between Node A & Node B",
-    goal: "Compare CP (refuse conflicting writes) vs AP (keep accepting, reconcile later).",
-    leftLabel: "CP (Consistency first)",
-    rightLabel: "AP (Availability first)",
+    goal: "Trace CP (refuse minority writes) vs AP (accept both sides, reconcile later) across a split.",
+    nodes: [
+      { id: "cli-a", label: "Client A", sublabel: "spend $50", col: 0, row: 1 },
+      { id: "node-a", label: "Node A (maj)", sublabel: "has quorum", col: 1, row: 1 },
+      { id: "link", label: "Link Cut", sublabel: "partition (P)", col: 2, row: 1 },
+      { id: "node-b", label: "Node B (min)", sublabel: "isolated", col: 3, row: 1 },
+      { id: "cli-b", label: "Client B", sublabel: "spend $50", col: 4, row: 1 },
+    ],
+    edges: [
+      { id: "e-ca", from: "cli-a", to: "node-a", label: "write" },
+      { id: "e-ab", from: "node-a", to: "link", label: "dropped" },
+      { id: "e-lb", from: "link", to: "node-b", label: "dropped" },
+      { id: "e-cb", from: "cli-b", to: "node-b", label: "write" },
+    ],
     steps: [
       {
-        badge: "1 · Split",
-        caption: "A switch drops — Node A and Node B cannot reach each other.",
-        left: {
-          title: "Minority side refuses writes",
-          detail: "Prevents diverging balances",
-          metric: "503 Unavailable on B",
-          progress: 33,
-          tone: "warn",
-        },
-        right: {
-          title: "Both sides accept writes",
-          detail: "Users stay online",
-          metric: "200 OK on A & B",
-          progress: 33,
-          tone: "primary",
-        },
+        badge: "1 · Split (P)",
+        caption:
+          "A switch drops — Node A (majority) and Node B (minority) cannot reach each other.",
+        mlCaption: "Network switch തകരാറിലായി Node A-യും Node B-യും തമ്മിലുള്ള ബന്ധം മുറിയുന്നു.",
+        activeNodeIds: ["link", "node-a", "node-b"],
+        activeEdgeIds: ["e-ab", "e-lb"],
+        packet: { edgeId: "e-ab", label: "X cut", tone: "bad" },
+        nodeStates: [
+          { id: "link", tone: "bad", tag: "offline" },
+          { id: "node-a", tone: "ok", tag: "quorum" },
+          { id: "node-b", tone: "warn", tag: "isolated" },
+        ],
+        metrics: [{ label: "Network", value: "Partitioned (P)", tone: "bad" }],
         predict: {
           prompt:
             "For a wallet balance ledger, which behavior avoids silent double-spending during the split?",
@@ -8283,40 +8617,33 @@ function pickDb(req) {
         },
       },
       {
-        badge: "2 · During outage",
-        caption: "CP stays consistent at the cost of availability. AP accepts conflicting spends.",
-        left: {
-          title: "Majority A serves safely",
-          detail: "B waits for quorum",
-          metric: "Zero divergent writes",
-          progress: 70,
-          tone: "ok",
-        },
-        right: {
-          title: "A & B both spend $50",
-          detail: "Neither sees the other",
-          metric: "Two conflicting writes!",
-          progress: 70,
-          tone: "bad",
-        },
+        badge: "2 · CP vs AP",
+        caption:
+          "CP rejects Node B with 503 so balances never diverge. AP accepts both $50 spends (conflict!).",
+        mlCaption: "CP minority Node B-യ്ക്ക് 503 നൽകുന്നു; AP ഇരുവശത്തും $50 സ്വീകരിച്ച് conflict ഉണ്ടാക്കുന്നു.",
+        activeNodeIds: ["cli-a", "node-a", "node-b", "cli-b"],
+        activeEdgeIds: ["e-ca", "e-cb"],
+        packet: { edgeId: "e-cb", label: "CP:503 / AP:200", tone: "warn" },
+        nodeStates: [
+          { id: "node-a", tone: "ok", tag: "200 OK" },
+          { id: "node-b", tone: "bad", tag: "503 vs conflict" },
+        ],
+        metrics: [{ label: "CP vs AP", value: "503 vs 200 conflict", tone: "warn" }],
       },
       {
-        badge: "3 · Healed",
-        caption: "Link returns. CP has zero conflicts. AP must merge or resolve conflicting edits.",
-        left: {
-          title: "Single clean truth",
-          detail: "Zero reconciliation bugs",
-          metric: "Consistent ledger",
-          progress: 100,
-          tone: "ok",
-        },
-        right: {
-          title: "Needs conflict resolution",
-          detail: "CRDT / last-write-wins",
-          metric: "Always online trade-off",
-          progress: 100,
-          tone: "warn",
-        },
+        badge: "3 · Link healed",
+        caption:
+          "Link returns. CP has one clean ledger. AP must merge edits (CRDT / last-write-wins).",
+        mlCaption: "ബന്ധം തിരിച്ചുവരുമ്പോൾ CP ശുദ്ധമായിരിക്കും; AP-ൽ conflicts merge ചെയ്യേണ്ടിവരും.",
+        activeNodeIds: ["node-a", "link", "node-b"],
+        activeEdgeIds: ["e-ab", "e-lb"],
+        packet: { edgeId: "e-ab", label: "sync", tone: "ok" },
+        nodeStates: [
+          { id: "link", tone: "ok", tag: "healed" },
+          { id: "node-a", tone: "ok", tag: "clean" },
+          { id: "node-b", tone: "warn", tag: "reconcile AP" },
+        ],
+        metrics: [{ label: "State", value: "CP clean / AP merge", tone: "ok" }],
       },
     ],
   },
@@ -8338,9 +8665,9 @@ const REPLICATION_PARTITIONING_CARD: StudyCard = {
     "Sharding naively with hash(key) % N — adding one server remaps almost every single key! Use consistent hashing instead. And watch hot 'celebrity' keys.",
   guide: {
     whatIsIt:
-      "Most apps start with one primary Postgres + async read replicas (replication). When write QPS or multi-TB storage exceeds one primary, you shard rows by a key (tenant_id, user_id) across independent databases.",
+      "Replication and partitioning (sharding) solve two completely different bottlenecks — they are sibling tools, not replacements for each other. Replication copies the SAME rows onto extra machines (like backups you can read from) so you survive crashes and handle heavy SELECT traffic. Sharding splits DIFFERENT rows across separate machines (each shard owns its own slice of user_ids) when one primary's disk or writes hit a hard ceiling. Real big systems use BOTH together: each shard itself has its own leader plus read replicas.",
     whyItMatters:
-      "Sharding too early triples complexity (scatter-gather queries, cross-shard transactions). Understanding replication lag, quorum (R + W > N), and consistent hashing keeps distributed storage boring and reliable.",
+      "Sharding too early triples engineering complexity — simple SQL JOINs, foreign keys, and single-DB transactions disappear overnight. Knowing when read replicas suffice, how quorum (R + W > N) guarantees overlap, and why consistent hashing avoids huge rebalancing storms keeps data layers boring and reliable.",
     thinkFirst: [
       {
         question: "Is your bottleneck read traffic or surviving a dead server?",
@@ -8354,11 +8681,11 @@ const REPLICATION_PARTITIONING_CARD: StudyCard = {
       },
     ],
     howItWorks: [
-      "Replication: primary accepts writes, streams WAL/events to replicas (sync or async).",
-      "Async lag risk: sudden primary crash can lose the latest un-replicated writes.",
-      "Quorum systems (N replicas): pick R + W > N so every read overlaps at least one latest write.",
-      "Sharding: router hashes shard key onto a consistent hash ring to pick the owning shard.",
-      "When adding a shard on a consistent hash ring, only neighboring key ranges move (~1/N).",
+      "Replication: one leader/primary accepts writes and streams WAL updates to read replicas (sync or async).",
+      "Async lag trade-off: reads stay super fast, but a sudden leader crash can lose the latest un-replicated writes.",
+      "Quorum rule (N replicas): pick R + W > N so every read set overlaps at least one node holding the newest write.",
+      "Sharding: a router hashes the shard key (like user_id) onto a consistent hash ring to find which independent shard owns that row.",
+      "Rebalancing: adding a shard to a consistent hash ring only moves neighboring slices (~1/N of keys) instead of reshuffling the whole database.",
     ],
     wordsToKnow: [
       { term: "Replication", plain: "Copying the same data to extra nodes for reads & backups." },
@@ -8380,12 +8707,16 @@ const REPLICATION_PARTITIONING_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Postgres streaming read replicas, Redis Cluster, DynamoDB/Cassandra hash partitions.",
+      "Real example — scaling a social app with read replicas & sharding by user_id: Day 1 starts with 1 Postgres primary holding everything. At 10k users reading feeds (95% SELECTs), you add 2 async read replicas — zero app redesign, instant read scaling and failover safety. Only years later, when 500k writes/sec or 10 TB outgrows one beefy primary, do you shard rows by user_id across Shard A, Shard B, and Shard C using a consistent hash ring. Notice how they nest together: each shard is STILL replicated (Shard A has its own leader + A1/A2 replicas) so losing one machine never drops a slice of users. Redis Cluster and DynamoDB follow this exact same blueprint.",
     edgeCases: [
-      "Async replication lag losing recent writes on sudden leader failover.",
-      "GC pauses mistaken for dead nodes (partial-failure detection via heartbeats/timeouts).",
-      "Cross-shard transactions and scatter-gather queries hurting tail latency.",
-      "Hot partition overload (celebrity account posting viral content).",
+      "Sharding on Day 1 (premature complexity): Picture splitting one tiny neighborhood library into 10 buildings across town — checking out two related books now takes a bus ride. In code, cross-shard JOINs, foreign keys, and atomic transactions vanish. Fix: scale one Postgres instance vertically and add read replicas first.",
+      "Async replication lag losing recent writes: Picture a cashier writing an order on a sticky note and dropping dead before photocopying it to the backup desk. With async WAL streaming, a primary crash loses the last few milliseconds of acknowledged writes. Fix: use sync or quorum replication for payments and critical ledgers.",
+      "Celebrity hot shard melting one machine: Picture a mall where one pop star brings 80% of the crowd into Shop #2 while Shops #1 and #3 sit empty. Hashing purely on user_id or tenant_id sends all viral posts to one shard. Fix: apply key salting (split hot keys across buckets) or dedicate isolated shards to mega-tenants.",
+    ],
+    seniorEdgeCases: [
+      "Naive hash(key) % N reshuffle storm: Picture labeling library shelves by book_id % 3 — buying a 4th shelf forces you to move 75% of every book! In production, changing N remaps almost every cache or shard key at once. Fix: place shards and virtual nodes on a consistent hash ring so adding 1 node moves only ~1/N keys.",
+      "Cross-shard scatter-gather latency: Picture asking 10 separate kitchens to check for one ingredient — you cannot finish until the single slowest kitchen replies. Queries missing the shard key fan out to every shard and destroy p99 latency. Fix: pick a shard key matching your hottest queries, or keep a separate search/analytics index.",
+      "GC pause mistaken for a dead leader: Picture a chef stepping into the walk-in freezer for 5 seconds and getting fired because nobody saw them. Long stop-the-world GC pauses or brief network blips can trigger unnecessary leader failover and risk split-brain. Fix: tune heartbeat timeouts carefully and guard storage writes with fencing tokens.",
     ],
     codeExample: {
       language: "js",
@@ -8493,30 +8824,30 @@ const strongOverlap = `,
         oneLiner:
           "Replication ഒരേ ഡാറ്റ പല nodes-ൽ പകർത്തി reads/failover നൽകുന്നു. Sharding വ്യത്യസ്ത ഡാറ്റ പങ്കിട്ട് writes/disk scale ചെയ്യുന്നു.",
         whatIsIt:
-          "ആദ്യം read replicas ഉപയോഗിക്കുക. Writes ഒരു primary-ക്ക് താങ്ങാൻ പറ്റാതാകുമ്പോൾ മാത്രം sharding ഉപയോഗിക്കുക.",
+          "Replication-ഉം sharding-ഉം രണ്ട് വ്യത്യസ്ത പ്രശ്നങ്ങൾ പരിഹരിക്കുന്ന സഹോദര ഉപകരണങ്ങളാണ്. Replication ഒരേ rows പല machines-ൽ പകർത്തി SELECT തിരക്കും crash safety-ഉം നൽകുന്നു. Sharding (partitioning) വ്യത്യസ്ത rows (ഉദാ: user_id അടിസ്ഥാനമാക്കി) പല machines-ലായി വിഭജിച്ച് writes/disk പരിധി മാറ്റുന്നു. വലിയ സിസ്റ്റങ്ങളിൽ ഓരോ shard-നും സ്വന്തം read replicas ഉണ്ടാകും.",
         whyItMatters:
-          "നേരത്തെ sharding ചെയ്താൽ joins ഉം transactions ഉം ബുദ്ധിമുട്ടാകും. Consistent hashing rebalancing എളുപ്പമാക്കുന്നു.",
+          "ആദ്യമേ sharding ചെയ്താൽ SQL JOINs, foreign keys, transactions എല്ലാം സങ്കീർണ്ണമാകും. Quorum (R + W > N)-ഉം consistent hashing-ഉം അറിഞ്ഞാൽ ഡാറ്റാബേസ് സുരക്ഷിതമായി വളർത്താം.",
         analogy:
-          "Replication: ഒരേ പുസ്തകത്തിന്റെ 3 copy. Sharding: വലിയ encyclopedia A–G, H–P, Q–Z ആയി പങ്കിടുന്നത്.",
+          "Replication: ഒരേ പാചകപുസ്തകത്തിന്റെ 3 copy പല ഷെഫുമാർ വായിക്കുന്നത്. Sharding: വലിയ encyclopedia A–G, H–P, Q–Z എന്നിങ്ങനെ വേറെ അലമാരകളിൽ വയ്ക്കുന്നത്.",
         realWorldUse:
-          "Postgres streaming read replicas, Redis Cluster, DynamoDB/Cassandra hash partitions എന്നിവയെല്ലാം വലിയ traffic താങ്ങാൻ replication-ഉം sharding-ഉം ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — read replicas-ഉം user_id sharding-ഉം: തുടക്കത്തിൽ 1 Postgres primary മതി. 95% SELECT feeds വരുമ്പോൾ 2 async read replicas ചേർത്താൽ വലിയ മാറ്റമില്ലാതെ വായന scale ചെയ്യാം. വർഷങ്ങൾക്ക് ശേഷം write load അല്ലെങ്കിൽ 10 TB disk ഒരു server-ന് താങ്ങാൻ പറ്റാതാകുമ്പോൾ മാത്രം user_id hash ചെയ്ത് Shard A, B, C ആയി പങ്കിടും — എന്നിട്ടും ഓരോ shard-ലും സ്വന്തം leader + replicas (A1, A2) സൂക്ഷിക്കും. Redis Cluster-ഉം DynamoDB-യും ഇതേ രീതിയാണ് ഉപയോഗിക്കുന്നത്.",
         thinkFirst: [
           {
             question: "പ്രശ്നം reads അല്ലെങ്കിൽ failover ആണോ?",
-            ifYes: "Read replicas ചേർക്കുക.",
+            ifYes: "Read replicas ചേർക്കുക (sharding-നേക്കാൾ വളരെ ലളിതം).",
             ifNo: "Writes/disk തികയാതെ വന്നാൽ മാത്രം shard ചെയ്യുക.",
           },
           {
             question: "ഒരു celebrity key ഒറ്റ shard നിറയ്ക്കുമോ?",
-            ifYes: "Key salting അല്ലെങ്കിൽ split ചെയ്യുക.",
+            ifYes: "Key salting ചെയ്യുക അല്ലെങ്കിൽ വലിയ tenants-നെ വേറെ shard-ലാക്കുക.",
             ifNo: "Consistent hashing ഉപയോഗിക്കുക.",
           },
         ],
         howItWorks: [
-          "Replication: primary writes സ്വീകരിച്ച് WAL/events replicas-ലേക്ക് അയക്കുന്നു.",
+          "Replication: primary writes സ്വീകരിച്ച് WAL updates replicas-ലേക്ക് അയക്കുന്നു.",
           "Async lag ഉണ്ടായാൽ leader പെട്ടെന്ന് വീഴുമ്പോൾ പുതിയ writes നഷ്ടപ്പെടാം.",
           "Quorum (N replicas): ഏറ്റവും പുതിയ write കാണാൻ R + W > N തിരഞ്ഞെടുക്കുക.",
-          "Sharding: router shard key hash ചെയ്ത് consistent hash ring വഴി shard കണ്ടെത്തുന്നു.",
+          "Sharding: router user_id പോലുള്ള shard key consistent hash ring-ൽ നോക്കി shard കണ്ടെത്തുന്നു.",
           "Consistent hash ring-ൽ പുതിയ shard ചേർത്താൽ അടുത്തുള്ള ~1/N keys മാത്രം മാറ്റിയാൽ മതി.",
         ],
         wordsToKnow: [
@@ -8530,10 +8861,14 @@ const strongOverlap = `,
         complexityOrCost: "Consistent hashing ~1/N keys മാത്രം മാറ്റുന്നു",
         commonTrap: "hash(key) % N ഉപയോഗിക്കുന്നത് — shard കൂട്ടുമ്പോൾ മിക്ക ഡാറ്റയും മാറും.",
         edgeCases: [
-          "Async replication lag.",
-          "GC pause mistaken for dead node.",
-          "Scatter-gather latency.",
-          "Hot keys.",
+          "ആദ്യ ദിവസം തന്നെ sharding (അനാവശ്യ സങ്കീർണ്ണത): ചെറിയ ഒരു ലൈബ്രറി നഗരത്തിന്റെ 10 ഭാഗങ്ങളായി മാറ്റുന്നത് പോലെയാണ് — JOIN-ഉം transaction-ഉം നഷ്ടപ്പെടും. പരിഹാരം: ആദ്യം vertical scale-ഉം read replicas-ഉം ഉപയോഗിക്കുക.",
+          "Async replication lag-ൽ പുതിയ writes നഷ്ടപ്പെടുന്നത്: കാഷ്യർ കുറിപ്പിൽ ഓർഡർ എഴുതി backup desk-ൽ എത്തും മുൻപേ വീഴുന്നതുപോലെ. പരിഹാരം: പണം/പ്രധാന ഓർഡറുകൾക്ക് sync അല്ലെങ്കിൽ quorum replication ഉപയോഗിക്കുക.",
+          "Celebrity hot shard: ഒരു മാളിൽ ഒരു താരത്തെ കാണാൻ 80% ആളുകളും കട #2-ൽ തിങ്ങുന്നത് പോലെ. പരിഹാരം: key salting നടത്തുക അല്ലെങ്കിൽ mega-tenants-ന് സ്വന്തം shard നൽകുക.",
+        ],
+        seniorEdgeCases: [
+          "Naive hash(key) % N rebalancing തകർച്ച: 4-ാമത്തെ അലമാര വാങ്ങുമ്പോൾ 75% പുസ്തകങ്ങളും മാറ്റി വയ്ക്കേണ്ടി വരുന്നതുപോലെ. പരിഹാരം: virtual nodes ഉള്ള consistent hash ring ഉപയോഗിച്ചാൽ ~1/N keys മാത്രം മാറ്റിയാൽ മതി.",
+          "Cross-shard scatter-gather latency: ഒരു ചേരുവയ്ക്കായി 10 അടുക്കളകളോട് ചോദിച്ച് ഏറ്റവും slow ആയതിനായി കാക്കുന്നതുപോലെ. പരിഹാരം: പ്രധാന queries-ന് ചേരുന്ന shard key തിരഞ്ഞെടുക്കുക.",
+          "GC pause കാരണം തെറ്റായ failover: ഷെഫ് 5 സെക്കന്റ് ഫ്രീസറിൽ പോയപ്പോൾ ജോലിയിൽ നിന്ന് പുറത്താക്കുന്നതുപോലെ. പരിഹാരം: heartbeat timeout ശരിയായി ക്രമീകരിക്കുകയും fencing tokens ഉപയോഗിക്കുകയും ചെയ്യുക.",
         ],
         interview: {
           howItIsAsked: ["Replication vs sharding?", "Consistent hashing?", "Quorum R + W > N?"],
@@ -8643,6 +8978,7 @@ const strongOverlap = `,
         badge: "1 · Route",
         caption:
           "Router hashes the shard key onto the consistent hash ring to find Shard A's leader.",
+        mlCaption: "Router shard key hash ചെയ്ത് ശരിയായ Shard A leader-നെ കണ്ടെത്തുന്നു.",
         activeNodeIds: ["router", "primary"],
         activeEdgeIds: ["w"],
         packet: { edgeId: "w", label: "write", tone: "primary" },
@@ -8652,6 +8988,7 @@ const strongOverlap = `,
       {
         badge: "2 · Replicate",
         caption: "Leader commits locally and streams WAL updates to Replicas A1 and A2.",
+        mlCaption: "Leader locally commit ചെയ്ത് WAL മാറ്റങ്ങൾ Replicas A1, A2-ലേക്ക് stream ചെയ്യുന്നു.",
         activeNodeIds: ["primary", "rep1", "rep2"],
         activeEdgeIds: ["r1", "r2"],
         packet: { edgeId: "r1", label: "WAL", tone: "warn" },
@@ -8679,6 +9016,7 @@ const strongOverlap = `,
         badge: "3 · Scale Reads",
         caption:
           "Read replicas absorb 95% of SELECT load cleanly while Leader stays focused on writes.",
+        mlCaption: "95% SELECT load read replicas ഏറ്റെടുക്കുന്നു; Leader writes-ൽ ശ്രദ്ധിക്കുന്നു.",
         activeNodeIds: ["rep1", "rep2"],
         activeEdgeIds: [],
         nodeStates: [
@@ -8707,9 +9045,9 @@ const IDEMPOTENCY_RETRIES_CARD: StudyCard = {
     "Retry storms — every failing client retries immediately at the same interval, multiplying outage load 10x and preventing the server from ever recovering.",
   guide: {
     whatIsIt:
-      "Networks drop packets, delay ACKs, and reorder messages. When a POST /charge times out after 5s, the client CANNOT tell if the server failed or succeeded and only the reply dropped. An Idempotency-Key saved in the same DB transaction turns repeated calls into 'return the first saved result'.",
+      "Networks drop packets, stall replies, and reorder events. When POST /charge times out after 5 seconds, your app genuinely CANNOT tell if the server failed before charging OR charged the card and only the reply got lost on the way back. That is why true exactly-once delivery over a network is impossible. Instead, real systems combine at-least-once retries with an Idempotency-Key saved inside the same DB transaction so repeated calls safely return the first saved receipt.",
     whyItMatters:
-      "Without idempotency, one flaky mobile signal charges a customer's card twice or sends 4 duplicate emails. Without jittered backoff, retries turn tiny glitches into full cascading outages.",
+      "Without idempotency, one flaky train Wi-Fi blip charges a customer twice or ships duplicate orders. Without capped retries, exponential backoff, and random jitter, one tiny slowdown turns into a self-inflicted retry storm that keeps your backend down for hours.",
     thinkFirst: [
       {
         question:
@@ -8726,12 +9064,12 @@ const IDEMPOTENCY_RETRIES_CARD: StudyCard = {
       },
     ],
     howItWorks: [
-      "Client generates a UUID Idempotency-Key before the first attempt and sends it on every retry.",
-      "Server checks DB for that key inside a transaction (unique constraint stops concurrent races).",
-      "If key is NEW: reserve/process atomically, save status + response JSON + payload hash, return 200.",
-      "If key EXISTS with same hash: return the saved original response without re-charging.",
-      "If key EXISTS with different hash: reject with 409/422.",
-      "If key is still IN FLIGHT: return 409 Conflict so the duplicate waits briefly.",
+      "Client creates one UUID Idempotency-Key before attempt #1 and reuses that exact same key on every retry.",
+      "Server checks the DB for that key inside a transaction (a UNIQUE constraint stops two identical calls from racing).",
+      "If key is NEW: process the charge atomically, save status + response JSON + payload hash, return 200.",
+      "If key EXISTS with the same payload hash: skip charging and replay the saved original receipt.",
+      "If key EXISTS with a different payload hash: reject with 409/422 so mismatched bugs never hide.",
+      "If key is still IN FLIGHT: return 409 Conflict so the duplicate retries gently after a brief pause.",
     ],
     wordsToKnow: [
       {
@@ -8755,12 +9093,17 @@ const IDEMPOTENCY_RETRIES_CARD: StudyCard = {
         plain: "Unbounded retries multiplying traffic on an already struggling service.",
       },
     ],
-    realWorldUse: "Stripe API Idempotency-Key headers, webhook receivers, BullMQ/SQS consumers.",
+    realWorldUse:
+      "Real example — Stripe payment retry with Idempotency-Key: A commuter taps Pay $50 on flaky train Wi-Fi. The phone creates one key (k9) and sends POST /charges with header Idempotency-Key: k9. Stripe commits the $50 charge AND records k9 + payload hash + receipt JSON inside one atomic DB transaction. Just then, the train enters a tunnel and the reply drops! Seconds later the phone safely retries with the exact same k9 — Stripe hits the UNIQUE k9 row, sees the same $50 hash, skips charging the card, and hands back the original receipt. Compare safely: GET/PUT/DELETE are designed to be naturally idempotent; POST creates side effects so it needs an explicit key.",
     edgeCases: [
-      "Client timeout after server commit — impossible to tell without an Idempotency-Key.",
-      "Reusing same key with a different request body (reject with 409/422).",
-      "Two identical retries arriving simultaneously in parallel (unique DB constraint blocks the double run).",
-      "Out-of-order webhooks/events — guard state transitions with a version or timestamp.",
+      "Timeout right after server commit: Picture paying at a counter and the receipt printer jams before handing you paper. You cannot tell if payment went through without a check number. Fix: always send the SAME Idempotency-Key on retry so the server returns the original receipt.",
+      "Reusing one key with a different body: Picture sending check #9482 for $10, then sending #9482 again changed to $500. Returning the $10 receipt silently hides a serious bug. Fix: store a payload hash alongside the key and reject mismatches with 409/422.",
+      "Retry storm without jitter: Picture 1,000 people pressing an elevator button every exact second after a power flicker — the overloaded system never recovers. In code, fixed-interval retries multiply outage traffic 10×. Fix: cap attempts and use exponential backoff plus full random jitter.",
+    ],
+    seniorEdgeCases: [
+      "Two identical retries racing simultaneously: Picture two tellers being handed photocopies of check #9482 at the exact same millisecond. A naive SELECT-then-INSERT lets both charge! Fix: insert the key first under a UNIQUE DB constraint inside a transaction — the winner processes it while the loser gets 409 Conflict.",
+      "Out-of-order webhooks reversing state: Picture a delayed order_paid letter arriving after an order_refunded email. Blindly overwriting status flips a refunded order back to paid! Fix: guard every state transition with a version/timestamp check or explicit state machine.",
+      "Idempotency key TTL expiring too soon: Picture shredding the checkbook receipt after 1 hour while a slow background queue retries 2 hours later — the retry looks brand new and double-charges! Fix: keep keys longer than your maximum retry horizon (Stripe stores them 24 hours).",
     ],
     codeExample: {
       language: "js",
@@ -8821,7 +9164,7 @@ await new Promise((r) => setTimeout(r, waitMs));`,
         scenario:
           "Every microservice retries immediately 10 times when Postgres hiccups, keeping CPU at 100%.",
         choices: [
-          "Disable transaction isolation",
+          "Remove Idempotency-Key check",
           "Retry storm (add cap + backoff + jitter)",
           "Increase client timeout to 10 min",
         ],
@@ -8876,13 +9219,13 @@ await new Promise((r) => setTimeout(r, waitMs));`,
         oneLiner:
           "Server commit ചെയ്ത ശേഷവും client-ന് timeout വരാം. അതിനാൽ at-least-once retry + Idempotency-Key ചേർത്താണ് ഇരട്ട payment തടയുന്നത്.",
         whatIsIt:
-          "POST /charge timeout ആയാൽ charge നടന്നോ എന്ന് client-ന് അറിയില്ല. ഒരേ Idempotency-Key DB-ൽ unique ആയി സൂക്ഷിച്ചാൽ retry ചെയ്യുമ്പോൾ പഴയ മറുപടി തന്നെ തിരികെ നൽകും.",
+          "Network packets നഷ്ടപ്പെടുകയും മറുപടികൾ വൈകുകയും ചെയ്യും. POST /charge timeout ആയാൽ server charge ചെയ്ത ശേഷം മറുപടി വഴിയിൽ നഷ്ടപ്പെട്ടതാണോ എന്ന് client-ന് അറിയാൻ കഴിയില്ല — അതിനാൽ ശരിയായ exactly-once delivery network-ൽ അസാധ്യമാണ്. പകരം at-least-once retry + DB transaction-ൽ unique ആയി സൂക്ഷിക്കുന്ന Idempotency-Key ഉപയോഗിച്ച് ഇരട്ട charge തടയുന്നു.",
         whyItMatters:
-          "ഇതില്ലെങ്കിൽ flaky network കാരണം customer-ന് രണ്ടുതവണ charge ആകും. Backoff+jitter ഇല്ലെങ്കിൽ retry storm സർവർ തകർക്കും.",
+          "ഇതില്ലെങ്കിൽ ഒരു ചെറിയ mobile signal പ്രശ്നം കാരണം customer-ന് രണ്ടുതവണ charge ആകും. Backoff-ഉം random jitter-ഉം ഇല്ലെങ്കിൽ retry storm server-നെ വീഴ്ത്തും.",
         analogy:
-          "ചെക്ക് നമ്പർ എഴുതി കൊടുക്കുന്നതുപോലെയാണ് — രസീത് നഷ്ടപ്പെട്ട് വീണ്ടും അയച്ചാലും ബാങ്ക് രണ്ടുതവണ പണം എടുക്കില്ല.",
+          "ഒരു ചെക്ക് നമ്പർ എഴുതി പണം അയക്കുന്നത് പോലെ: രസീത് നഷ്ടപ്പെട്ട് വീണ്ടും അയച്ചാലും ചെക്ക് #9482 നേരത്തെ മാറിയതിനാൽ ബാങ്ക് രണ്ടുതവണ പണം എടുക്കില്ല.",
         realWorldUse:
-          "Stripe API Idempotency-Key headers, payment/webhook receivers, SQS അല്ലെങ്കിൽ BullMQ queue workers എന്നിവയിലെല്ലാം സുരക്ഷിത retries-നായി ഇത് ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — Idempotency-Key ഉപയോഗിച്ചുള്ള Stripe payment retry: ട്രെയിനിലെ മോശം Wi-Fi-യിൽ ഒരാൾ Pay $50 അമർത്തുന്നു. ആപ്പ് ഒരു unique key (k9) ഉണ്ടാക്കി POST /charges അയക്കുന്നു. Stripe ഒരേ DB transaction-ൽ $50 charge ചെയ്യുകയും k9 + payload hash + receipt JSON സൂക്ഷിക്കുകയും ചെയ്യുന്നു. അപ്പോഴേക്കും മറുപടി network-ൽ നഷ്ടപ്പെടുന്നു! ആപ്പ് അതേ k9 വെച്ച് retry ചെയ്യുമ്പോൾ Stripe വീണ്ടും charge ചെയ്യാതെ പഴയ receipt തിരികെ നൽകുന്നു. GET/PUT/DELETE സാധാരണ idempotent ആണ്; POST-ന് ഈ key നിർബന്ധമാണ്.",
         thinkFirst: [
           {
             question: "Retry ചെയ്താൽ double charge/email നടക്കുമോ?",
@@ -8891,17 +9234,17 @@ await new Promise((r) => setTimeout(r, waitMs));`,
           },
           {
             question: "ഒരേ key-ൽ വ്യത്യസ്ത payload വന്നാൽ?",
-            ifYes: "409/422 തള്ളുക.",
-            ifNo: "Saved response തിരികെ നൽകുക.",
+            ifYes: "Payload hash നോക്കി 409/422 നൽകി തള്ളുക.",
+            ifNo: "Saved response സുരക്ഷിതമായി തിരികെ നൽകുക.",
           },
         ],
         howItWorks: [
-          "Client UUID key ഉണ്ടാക്കുന്നു.",
-          "DB unique constraint നോക്കുന്നു.",
-          "പുതിയതാണെങ്കിൽ save ചെയ്യുന്നു.",
-          "പഴയതാണെങ്കിൽ saved response നൽകുന്നു.",
-          "Payload മാറിയാൽ 409/422.",
-          "In-flight ആണെങ്കിൽ 409.",
+          "Client ആദ്യ ശ്രമത്തിന് മുൻപ് ഒരു UUID key ഉണ്ടാക്കി എല്ലാ retries-ലും അതേ key അയക്കുന്നു.",
+          "Server DB transaction-ൽ UNIQUE constraint ഉപയോഗിച്ച് ആ key പരിശോധിക്കുന്നു.",
+          "Key പുതിയതാണെങ്കിൽ charge നടത്തി status + response JSON + payload hash ഒരുമിച്ച് save ചെയ്യുന്നു.",
+          "Key പഴയതും payload ഒന്നുമെങ്കിൽ വീണ്ടും charge ചെയ്യാതെ saved response നൽകുന്നു.",
+          "Payload മാറിയാൽ 409/422 തള്ളുന്നു.",
+          "Key ഇപ്പോഴും in-flight ആണെങ്കിൽ 409 നൽകുന്നു.",
         ],
         wordsToKnow: [
           { term: "Idempotent", plain: "1 തവണ ഓടിയാലും 5 തവണ ഓടിയാലും ഒരേ ഫലം." },
@@ -8915,10 +9258,14 @@ await new Promise((r) => setTimeout(r, waitMs));`,
         complexityOrCost: "1 unique key column · double charge ഇല്ല",
         commonTrap: "Jitter ഇല്ലാതെ ഉടൻ retry ചെയ്ത് outage വലുതാക്കുന്നത്.",
         edgeCases: [
-          "Timeout after commit.",
-          "Key reuse with different body.",
-          "Concurrent duplicate retries.",
-          "Out-of-order webhooks.",
+          "Commit കഴിഞ്ഞ ഉടനെയുള്ള timeout: കടയിൽ പണം കൊടുത്ത ശേഷം രസീത് പ്രിന്റർ കുടുങ്ങുന്നത് പോലെ — ചെക്ക് നമ്പർ ഇല്ലെങ്കിൽ പണം പോയോ എന്നറിയില്ല. പരിഹാരം: retry ചെയ്യുമ്പോൾ അതേ Idempotency-Key വീണ്ടും അയക്കുക.",
+          "ഒരേ key-ൽ വേറെ body: ചെക്ക് #9482 $10-നും പിന്നെ $500-നും അയക്കുന്നത് പോലെ. പരിഹാരം: payload hash കൂടി save ചെയ്ത് മാറ്റം കണ്ടാൽ 409/422 നൽകുക.",
+          "Jitter ഇല്ലാത്ത retry storm: കറന്റ് പോയ ശേഷം 1,000 പേർ ഒരേ സെക്കൻഡിൽ ലിഫ്റ്റ് ബട്ടൺ അമർത്തുന്നത് പോലെ. പരിഹാരം: max retries + exponential backoff + full random jitter ചേർക്കുക.",
+        ],
+        seniorEdgeCases: [
+          "ഒരേ സമയം എത്തുന്ന രണ്ട് duplicate retries: രണ്ട് ടെല്ലർമാർക്ക് ചെക്ക് #9482-ന്റെ ഫോട്ടോകോപ്പി ഒരേ നിമിഷം കൊടുക്കുന്നത് പോലെ. പരിഹാരം: SELECT-then-INSERT അല്ല, DB UNIQUE constraint വെച്ച് transaction-ൽ തടയുക.",
+          "ക്രമം തെറ്റിയെത്തുന്ന webhooks: refunded കഴിഞ്ഞ് പഴയ paid കത്ത് വൈകിയെത്തുന്നത് പോലെ. പരിഹാരം: version നമ്പർ അല്ലെങ്കിൽ state-machine rule നോക്കി മാത്രം status മാറ്റുക.",
+          "TTL വേഗം കഴിയുന്നത്: 2 മണിക്കൂർ കഴിഞ്ഞ് queue retry ചെയ്യുമ്പോൾ 1 മണിക്കൂർ പഴയ രസീത് കീറിക്കളഞ്ഞത് പോലെയാകും. പരിഹാരം: max retry സമയത്തേക്കാൾ കൂടുതൽ നേരം key സൂക്ഷിക്കുക (Stripe-ൽ 24 മണിക്കൂർ).",
         ],
         interview: {
           howItIsAsked: [
@@ -8982,7 +9329,7 @@ await new Promise((r) => setTimeout(r, waitMs));`,
             choices: [
               "Retry storm (add cap + backoff + jitter)",
               "Increase client timeout to 10 min",
-              "Disable transaction isolation",
+              "Remove Idempotency-Key check",
             ],
             answer: "Retry storm (add cap + backoff + jitter)",
             why: "Backoff + jitter വേണം.",
@@ -9014,47 +9361,47 @@ await new Promise((r) => setTimeout(r, waitMs));`,
     },
   },
   visual: {
-    kind: "compare",
+    kind: "flow",
     title: "POST /charge times out after server commits",
-    goal: "Watch what happens on retry without vs with an Idempotency-Key.",
-    leftLabel: "No Idempotency-Key",
-    rightLabel: "With Idempotency-Key",
+    goal: "Trace how an Idempotency-Key turns a blind retry into a safe single $50 charge.",
+    nodes: [
+      { id: "phone", label: "Phone App", sublabel: "key: #k9", col: 0, row: 1 },
+      { id: "api", label: "Payment API", sublabel: "POST /charge", col: 1, row: 1 },
+      { id: "db", label: "Postgres", sublabel: "UNIQUE #k9", col: 2, row: 1 },
+      { id: "rcpt", label: "Saved Receipt", sublabel: "-$50 once", col: 3, row: 1 },
+    ],
+    edges: [
+      { id: "e-req", from: "phone", to: "api", label: "POST #k9" },
+      { id: "e-tx", from: "api", to: "db", label: "1 transaction" },
+      { id: "e-save", from: "db", to: "rcpt", label: "store #k9" },
+      { id: "e-reply", from: "api", to: "phone", label: "reply" },
+    ],
     steps: [
       {
         badge: "1 · Commit",
-        caption: "Attempt #1 charges $50 and saves the receipt atomically in Postgres.",
-        left: {
-          title: "Charges $50 (no key saved)",
-          detail: "No dedup record stored",
-          metric: "Ledger: -$50",
-          progress: 33,
-          tone: "warn",
-        },
-        right: {
-          title: "Charges $50 + saves key #k9",
-          detail: "Same DB transaction",
-          metric: "Ledger: -$50 + #k9",
-          progress: 33,
-          tone: "primary",
-        },
+        caption: "Attempt #1 charges $50 and saves receipt #k9 atomically in Postgres.",
+        mlCaption: "ആദ്യ ശ്രമത്തിൽ $50 charge ചെയ്ത് receipt #k9 ഒരേ transaction-ൽ save ചെയ്യുന്നു.",
+        activeNodeIds: ["phone", "api", "db", "rcpt"],
+        activeEdgeIds: ["e-req", "e-tx", "e-save"],
+        packet: { edgeId: "e-tx", label: "-$50 + #k9", tone: "primary" },
+        nodeStates: [
+          { id: "db", tone: "ok", tag: "committed" },
+          { id: "rcpt", tone: "ok", tag: "#k9 saved" },
+        ],
+        metrics: [{ label: "Ledger", value: "-$50 (1 row)", tone: "primary" }],
       },
       {
         badge: "2 · Reply lost",
-        caption: "The HTTP response drops on flaky mobile Wi-Fi. Both clients retry.",
-        left: {
-          title: "Phone assumes failure",
-          detail: "Retries blind POST /charge",
-          metric: "No key to recognize retry",
-          progress: 70,
-          tone: "bad",
-        },
-        right: {
-          title: "Phone retries with key #k9",
-          detail: "DB hits UNIQUE #k9",
-          metric: "Saved receipt found",
-          progress: 70,
-          tone: "primary",
-        },
+        caption: "The HTTP response drops on flaky mobile Wi-Fi. The phone retries with key #k9.",
+        mlCaption: "Wi-Fi തകരാറിൽ മറുപടി നഷ്ടപ്പെട്ടതിനാൽ ഫോൺ അതേ #k9 key ഉപയോഗിച്ച് retry ചെയ്യുന്നു.",
+        activeNodeIds: ["phone", "api", "db"],
+        activeEdgeIds: ["e-reply", "e-req"],
+        packet: { edgeId: "e-reply", label: "timeout!", tone: "bad" },
+        nodeStates: [
+          { id: "phone", tone: "warn", tag: "retries #k9" },
+          { id: "rcpt", tone: "ok", tag: "already paid" },
+        ],
+        metrics: [{ label: "Retry", value: "Same key #k9", tone: "warn" }],
         predict: {
           prompt:
             "On attempt #2, what does the server do when Idempotency-Key #k9 already exists with the same payload?",
@@ -9073,23 +9420,18 @@ await new Promise((r) => setTimeout(r, waitMs));`,
         },
       },
       {
-        badge: "3 · Retry result",
+        badge: "3 · Dedup hit",
         caption:
-          "Without a key, the customer is charged $100. With the key, they are charged $50 cleanly.",
-        left: {
-          title: "Charged TWICE ($100)!",
-          detail: "Support ticket + refund bug",
-          metric: "2 ledger rows",
-          progress: 100,
-          tone: "bad",
-        },
-        right: {
-          title: "Charged ONCE ($50)",
-          detail: "Original receipt replayed",
-          metric: "1 ledger row (safe!)",
-          progress: 100,
-          tone: "ok",
-        },
+          "Postgres hits UNIQUE #k9 and replays the saved $50 receipt (1 ledger row instead of 2).",
+        mlCaption: "UNIQUE #k9 കണ്ടെത്തി പഴയ $50 receipt തന്നെ തിരികെ നൽകുന്നു — ഇരട്ടി ചാർജ് ഒഴിവാകുന്നു!",
+        activeNodeIds: ["api", "db", "rcpt", "phone"],
+        activeEdgeIds: ["e-save", "e-reply"],
+        packet: { edgeId: "e-reply", label: "200 (1 row)", tone: "ok" },
+        nodeStates: [
+          { id: "db", tone: "ok", tag: "UNIQUE hit" },
+          { id: "phone", tone: "ok", tag: "charged $50" },
+        ],
+        metrics: [{ label: "Result", value: "1 ledger row (safe)", tone: "ok" }],
       },
     ],
   },
@@ -9111,9 +9453,9 @@ const CONSENSUS_RAFT_ADV_CARD: StudyCard = {
     "Using server wall clocks (Date.now()) to order distributed events — NTP jumps forward and backward!",
   guide: {
     whatIsIt:
-      "Raft uses monotonically increasing terms, leader heartbeats, and majority quorums so only one leader appends to the replicated log. Logical clocks/fencing tokens establish safe order without synced wall clocks.",
+      "Raft helps a small group of servers (usually 3 or 5) act like one dependable brain by electing a single leader that writes entries into a shared ordered log. Each election gets a higher numbered term, leaders send periodic heartbeats so followers know they are alive, and nothing commits until a strict majority quorum agrees. Who decides? The Raft cluster itself votes automatically to elect a leader; your storage server enforces the monotonic fencing token to block stale paused leaders.",
     whyItMatters:
-      "Prevents split-brain writes when a paused leader wakes up thinking it still owns a lock.",
+      "Without consensus and logical ordering, two machines can both think they are leader (split-brain) or use drifting server wall clocks (Date.now()) to overwrite newer data with older data. Raft guarantees one safe timeline even when a machine crashes mid-write.",
     thinkFirst: [
       {
         question: "Need to survive 2 dead nodes with Raft?",
@@ -9127,9 +9469,11 @@ const CONSENSUS_RAFT_ADV_CARD: StudyCard = {
       },
     ],
     howItWorks: [
-      "Followers wait for heartbeats; randomized timeout triggers election.",
-      "Candidate wins with majority votes (f+1).",
-      "Leader replicates log entries; committed once majority ACKs.",
+      "Every node starts as a follower waiting for periodic leader heartbeats.",
+      "If heartbeats stop, a randomized election timeout fires so one follower asks for votes in the next numbered term.",
+      "The candidate that earns a majority quorum (f + 1 votes) becomes the single leader.",
+      "Clients send changes to the leader; entries commit only after a majority writes them safely and replies ACK.",
+      "When comparing order across machines, attach an ever-increasing fencing token or logical clock instead of Date.now().",
     ],
     wordsToKnow: [
       {
@@ -9145,11 +9489,17 @@ const CONSENSUS_RAFT_ADV_CARD: StudyCard = {
         plain: "Two candidates tie — randomized election timeout breaks the tie.",
       },
     ],
-    realWorldUse: "etcd (Kubernetes state), Consul, CockroachDB, TiKV.",
+    realWorldUse:
+      "Real example — etcd & Postgres failover leader election: Kubernetes keeps its critical cluster truth (which pods run on which servers) inside a 3- or 5-node Raft-based etcd store so one leader always agrees on state. High-availability Postgres setups (like Patroni) lean on that same etcd Raft quorum as a referee: when the primary Postgres node crashes, only ONE standby replica grabs the numbered leader lease and gets promoted — preventing two primaries from accepting conflicting writes at once.",
     edgeCases: [
-      "Wall-clock drift/NTP jumps causing out-of-order last-write-wins overwrites.",
-      "Stale leader waking after a long GC pause (storage server must reject older fencing tokens).",
-      "Even-numbered clusters (4 nodes) cost more without raising fault tolerance beyond 3 nodes.",
+      "Why 4 nodes do not beat 3 nodes: Picture a committee of 4 — you still need 3 votes for a strict majority, just like a committee of 3 needs 2. If 2 people vanish, BOTH committees stall! Fix: always use odd Raft cluster sizes (3 handles 1 down; 5 handles 2 down via 2f + 1).",
+      "Trusting server wall clocks (Date.now()): Picture two wristwatches drifting 2 seconds apart — a newer message looks older than the previous one. NTP adjustments even jump server clocks backward! Fix: order distributed events with logical clocks or ever-increasing sequence numbers.",
+      "Split vote tie on leader crash: Picture two people shouting Can I lead? at the exact same instant and getting a 2-2 tie. Fix: Raft gives every node a randomized election timeout so one wakes slightly earlier and wins cleanly.",
+    ],
+    seniorEdgeCases: [
+      "Stale paused leader waking after GC: Picture an old manager waking from a 20-second nap still holding an expired office key and overwriting the new manager's ledger. Fix: attach a monotonic fencing token to every lease and make the database reject any write with a token older than last_token.",
+      "Sending bulk user traffic through one Raft group: Picture routing every single grocery shopper through the boardroom voting table. Consensus adds quorum RTT to every write and scales poorly as one giant group. Fix: keep Raft for tiny coordination metadata/leases (like etcd), not high-QPS raw user traffic.",
+      "Deposed leader serving stale local reads: Picture an outvoted chair answering questions from old notes before noticing the new chair was elected. Serving reads straight from local RAM risks stale data during partitions. Fix: confirm leadership via a lightweight majority ReadIndex check when linearizable reads matter.",
     ],
     codeExample: {
       language: "sql",
@@ -9192,7 +9542,7 @@ WHERE id = $3 `,
         scenario:
           "A distributed lock holder pauses for 20 seconds during GC; its lease expires and Worker B acquires the lock before Worker A resumes writing.",
         choices: [
-          "Switch to HTTP/1.1",
+          "Add a second read replica",
           "Monotonic fencing token check",
           "Increase NTP polling interval",
         ],
@@ -9254,12 +9604,13 @@ WHERE id = $3 `,
         oneLiner:
           "Raft majority quorum (2f + 1) വെച്ച് ഒരേ log order നിലനിർത്തുന്നു. Distributed order-ന് Date.now() ഒരിക്കലും വിശ്വസിക്കരുത് — sequence numbers/fencing tokens ഉപയോഗിക്കുക.",
         whatIsIt:
-          "Followers heartbeats കാത്തിരിക്കുന്നു; leader വീണാൽ ഭൂരിപക്ഷ വോട്ട് നേടി പുതിയ leader വരുന്നു.",
-        whyItMatters: "Wall clocks തെറ്റുന്നത് കൊണ്ട് split-brain ഒഴിവാക്കാൻ fencing tokens വേണം.",
+          "Raft ചെറിയ ഒരു കൂട്ടം servers-നെ (സാധാരണ 3 അല്ലെങ്കിൽ 5) ഒരൊറ്റ leader വഴി ഒരേ log order-ൽ എത്തിക്കുന്നു. Leader തുടർച്ചയായി heartbeats അയക്കും; leader വീണാൽ ഉയർന്ന term നമ്പറിൽ ഭൂരിപക്ഷ (quorum) വോട്ട് നേടി പുതിയ leader തിരഞ്ഞെടുക്കപ്പെടും. Cluster സ്വയം leader-നെ തീരുമാനിക്കുമ്പോൾ, storage server fencing token പരിശോധിച്ചാണ് പഴയ leaders-നെ തടയുന്നത്.",
+        whyItMatters:
+          "Consensus-ഉം ശരിയായ ordering-ഉം ഇല്ലെങ്കിൽ രണ്ട് nodes ഒരേ സമയം leader ആകാം (split-brain), അല്ലെങ്കിൽ തെറ്റുന്ന server clock (Date.now()) കാരണം പുതിയ ഡാറ്റ പഴയത് വെച്ച് മാഞ്ഞുപോകാം.",
         analogy:
-          "5 പേരുടെ കമ്മിറ്റിയിൽ 3 വോട്ട് കിട്ടിയാൽ ചെയർമാൻ. പഴയ ആൾ തിരിച്ചെത്തിയാൽ term നമ്പർ പുതിയതാണെന്ന് തെളിയിക്കും.",
+          "5 പേരുടെ കമ്മിറ്റിയിൽ 3 വോട്ട് കിട്ടിയാൽ ചെയർമാൻ. പഴയ ആൾ മടങ്ങിയെത്തിയാൽ കൂടുന്ന term/fencing നമ്പർ ആരുടെ തീരുമാനം പുതിയതാണെന്ന് തെളിയിക്കും.",
         realWorldUse:
-          "Kubernetes state സൂക്ഷിക്കുന്ന etcd, Consul, CockroachDB, TiKV എന്നിവയെല്ലാം Raft ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — etcd, Postgres failover leader election: Kubernetes അതിന്റെ പ്രധാന cluster ഡാറ്റ 3 അല്ലെങ്കിൽ 5 node ഉള്ള Raft-അടിസ്ഥാന etcd-യിലാണ് സൂക്ഷിക്കുന്നത്. High-availability Postgres (ഉദാ: Patroni) ഇതേ etcd quorum ഒരു റഫറിയായി ഉപയോഗിക്കുന്നു — primary Postgres വീണാൽ ഒരു standby replica-യ്ക്ക് മാത്രമേ leader lease കിട്ടൂ, അതിനാൽ ഇരട്ട primaries ഉണ്ടാകില്ല.",
         thinkFirst: [
           {
             question: "Raft-ൽ 2 nodes വീണാലും സിസ്റ്റം ഓടണോ?",
@@ -9273,9 +9624,11 @@ WHERE id = $3 `,
           },
         ],
         howItWorks: [
-          "Randomized timeout election തുടങ്ങുന്നു.",
-          "ഭൂരിപക്ഷം (f+1) കിട്ടിയാൽ leader.",
-          "ഭൂരിപക്ഷ ACK വന്നാൽ commit.",
+          "Followers leader-ന്റെ heartbeats കാത്തിരിക്കുന്നു.",
+          "Heartbeats നിന്നാൽ randomized timeout വഴി പുതിയ term-ൽ election തുടങ്ങുന്നു.",
+          "ഭൂരിപക്ഷം (f + 1) വോട്ട് കിട്ടുന്ന candidate leader ആകുന്നു.",
+          "ഭൂരിപക്ഷ ACK കിട്ടുമ്പോൾ മാത്രമേ log entry commit ചെയ്യൂ.",
+          "Machines തമ്മിൽ ക്രമം നോക്കാൻ Date.now()-ന് പകരം fencing token/logical clock ഉപയോഗിക്കുന്നു.",
         ],
         wordsToKnow: [
           { term: "Quorum (2f+1)", plain: "ഭൂരിപക്ഷ ഗ്രൂപ്പ്." },
@@ -9287,9 +9640,14 @@ WHERE id = $3 `,
         complexityOrCost: "3 nodes -> 1 fail · 5 nodes -> 2 fail",
         commonTrap: "Date.now() വെച്ച് servers തമ്മിൽ സമയം താരതമ്യം ചെയ്യുന്നത്.",
         edgeCases: [
-          "Wall-clock drift/NTP jumps കാരണം തെറ്റായ last-write-wins overwrite വരാം.",
-          "GC pause കഴിഞ്ഞ് ഉണരുന്ന പഴയ leader-നെ fencing token വഴി തടയണം.",
-          "4 nodes പോലുള്ള even clusters അധിക ചെലവ് മാത്രമാണ് — 3 പോലെ 1 failure മാത്രമേ താങ്ങൂ.",
+          "4 nodes എന്തിന് 3-നേക്കാൾ മികച്ചതല്ല: 4 പേരുടെ കമ്മിറ്റിയിലും ഭൂരിപക്ഷത്തിന് 3 വോട്ട് വേണം — 2 പേർ പോയാൽ 3-ഉം 4-ഉം ഒരുപോലെ നിൽക്കും! പരിഹാരം: എപ്പോഴും 3 അല്ലെങ്കിൽ 5 പോലുള്ള ഒറ്റ സംഖ്യകൾ (2f + 1) ഉപയോഗിക്കുക.",
+          "Wall clock (Date.now()) വിശ്വസിക്കുന്നത്: രണ്ട് വാച്ചുകൾ 2 സെക്കന്റ് വ്യത്യാസത്തിൽ ഓടുന്നത് പോലെ. NTP സമയം പിന്നിലേക്ക് ചാടാനും സാധ്യതയുണ്ട്. പരിഹാരം: logical clocks അല്ലെങ്കിൽ sequence numbers ഉപയോഗിക്കുക.",
+          "Split vote സമനില: രണ്ടുപേർ ഒരേ നിമിഷം വോട്ട് ചോദിച്ച് 2-2 ആകുന്നത്. പരിഹാരം: randomized election timeout കാരണം ഒരാൾ മുന്നേ ചോദിച്ച് ജയിക്കും.",
+        ],
+        seniorEdgeCases: [
+          "GC pause കഴിഞ്ഞ് ഉണരുന്ന പഴയ leader: 20 സെക്കന്റ് ഉറങ്ങിയ ശേഷം ഉണർന്ന പഴയ മാനേജർ കാലാവധി കഴിഞ്ഞ താക്കോൽ വെച്ച് പുതിയ കണക്ക് തിരുത്തുന്നത് പോലെ. പരിഹാരം: storage server monotonic fencing token പരിശോധിച്ച് പഴയ write തള്ളണം.",
+          "വലിയ bulk traffic ഒറ്റ Raft group-ൽ വിടുന്നത്: എല്ലാ കടയിലെ ഉപഭോക്താക്കളെയും ബോർഡ്റൂം മേശയിലൂടെ വിടുന്നത് പോലെ. പരിഹാരം: Raft ചെറിയ metadata/leases-ന് മാത്രം ഉപയോഗിക്കുക.",
+          "സ്ഥാനം നഷ്ടപ്പെട്ട leader-ന്റെ പഴയ local reads: പുതിയ ചെയർമാൻ വന്നത് അറിയാതെ പഴയ ആൾ മറുപടി പറയുന്നത് പോലെ. പരിഹാരം: critical reads-ന് quorum ReadIndex പരിശോധന നടത്തുക.",
         ],
         interview: {
           howItIsAsked: [
@@ -9341,7 +9699,7 @@ WHERE id = $3 `,
             choices: [
               "Monotonic fencing token check",
               "Increase NTP polling interval",
-              "Switch to HTTP/1.1",
+              "Add a second read replica",
             ],
             answer: "Monotonic fencing token check",
             why: "Storage server token നമ്പർ നോക്കി പഴയ Worker A-യെ തടയും.",
@@ -9400,9 +9758,9 @@ const LATENCY_NUMBERS_CARD: StudyCard = {
     "Celebrating a great p50 (median) latency while p99 tail latency spikes to 2 seconds from GC pauses, cold cache misses, disk flushes, or retries.",
   guide: {
     whatIsIt:
-      "Every engineering bottleneck becomes obvious once you know how far apart hardware layers sit in time: L1/L2 cache (nanoseconds) -> RAM (100 ns) -> SSD (100 µs) -> same-region network (0.5–1 ms) -> HDD seek (~10 ms) -> cross-continent fiber (~100–150 ms).",
+      "Every performance bottleneck becomes obvious once you picture the physical distance ladder: L1/L2 CPU cache (~1–10 ns, right inside the chip) -> RAM (~100 ns, on the motherboard) -> NVMe SSD (~100 µs, flash storage) -> same-AZ network (~0.5–1 ms, next rack over) -> spinning HDD seek (~10 ms) -> cross-continent fiber (~100–150 ms, speed of light across oceans!). Always multiply latency × round trips before guessing where to optimize.",
     whyItMatters:
-      "Latency × round trips explains why N+1 SQL queries destroy APIs, why Redis in the same VPC feels instant (~0.5 ms), and why edge CDNs matter for global users.",
+      "One extra same-region network hop (~1 ms) costs roughly 10,000× more than reading RAM (~100 ns). That explains why N+1 SQL loops destroy APIs, why Redis in the same availability zone feels instant, and why edge CDNs matter far more than shaving 0.2 ms off a JS loop.",
     thinkFirst: [
       {
         question: "Is your endpoint running N+1 sequential DB/API calls inside a loop?",
@@ -9418,12 +9776,12 @@ const LATENCY_NUMBERS_CARD: StudyCard = {
       },
     ],
     howItWorks: [
-      "1. L1 / L2 CPU cache: ~1–10 ns (right beside the core).",
+      "1. L1 / L2 CPU cache: ~1–10 ns (built directly beside the core).",
       "2. Main memory (RAM): ~100 ns (100× slower than L1).",
       "3. NVMe / SSD random read: ~100 µs (1,000× slower than RAM).",
-      "4. Same-datacenter network RTT: ~0.5–1 ms (Redis / Postgres query).",
-      "5. HDD random seek: ~10 ms (spinning metal head movement).",
-      "6. Cross-continent internet RTT: ~100–150 ms (speed of light in fiber!).",
+      "4. Same-AZ datacenter RTT: ~0.5–1 ms (Redis or Postgres in the same region).",
+      "5. HDD random seek: ~10 ms (waiting for a spinning metal head).",
+      "6. Cross-continent internet RTT: ~100–150 ms (speed of light in glass fiber!).",
     ],
     wordsToKnow: [
       { term: "ns / µs / ms", plain: "1 ms = 1,000 µs = 1,000,000 ns." },
@@ -9441,12 +9799,16 @@ const LATENCY_NUMBERS_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "Back-of-the-envelope estimates in system design interviews, fixing N+1 ORM queries, placing Redis/DB in the same availability zone.",
+      "Real example — RAM vs SSD vs cross-continent fiber in one page load: Suppose a user in Mumbai opens a dashboard hosted in US-East. Reading their session from local RAM takes ~100 ns (or ~0.5 ms over same-AZ Redis). Loading an uncached Postgres row off NVMe SSD adds ~100 µs–1 ms. Neither hurts! What ruins the experience is 10 sequential API calls bouncing across the ocean: 10 × ~150 ms cross-continent fiber = 1.5 seconds staring at a spinner. Notice how each layer is 10×–1,000× apart — cutting round trips and placing caches near users always wins first.",
     edgeCases: [
-      "N+1 sequential calls (100 × 1 ms = 100 ms) vs 1 batched query (~2 ms).",
-      "Promise.all still waits for the slowest single call (tail amplification across many fan-out calls!).",
-      "Cold cache miss vs warm cache hit.",
-      "p50 hiding ugly p99 spikes from GC pauses, fsync flushes, or retries.",
+      "N+1 loop hiding on tiny test data: Picture calling the waiter 100 separate times for 100 fries instead of ordering one plate. With 3 test users on localhost it looks instant; in production 100 × 1 ms DB hops burn 100 ms+ per request. Fix: fetch all IDs in 1 batched SQL query (WHERE id = ANY($1)).",
+      "Celebrating p50 while p99 freezes users: Picture a shop where 95 customers check out in 1 minute while 1 customer waits 30 minutes. Average speed looks great, yet your busiest power users hit painful stalls from GC, locks, or retries. Fix: always chart and alert on p99 tail latency.",
+      "Cold cache vs warm cache illusion: Picture reading a textbook already open on your desk vs walking to the basement to fetch it. Benchmarking a hot second run tricks you into thinking a slow query is fast. Fix: measure cold cache misses separately from warm hits.",
+    ],
+    seniorEdgeCases: [
+      "Parallel fan-out tail amplification: Picture calling 20 friends in parallel — you cannot leave until the single slowest friend answers. If each service has just a 1% chance of a 500 ms spike, the combined request has an ~18% chance of waiting 500 ms! Fix: shrink fan-out, cache hot responses, or hedge slow calls carefully.",
+      "Speed-of-light fiber floor: Light inside glass fiber travels ~200 km/ms, so Mumbai to Virginia can physically never beat ~120 ms RTT even with infinite CPU power. Fix: cache static assets on a nearby CDN edge POP and place read replicas close to users.",
+      "ACID durability fsync tax: Writing bytes into RAM buffer is microseconds, yet forcing SSD fsync() on commit costs ~0.1–2 ms so data survives power loss. Fix: batch writes or group commits instead of flushing every single row one by one.",
     ],
     codeExample: {
       language: "js",
@@ -9495,7 +9857,7 @@ const profiles = await db.query(
           "A backend developer saves 0.5 ms tuning a JS sort while firing 80 sequential SQL queries per page load.",
         choices: [
           "Optimize in-memory array sorting",
-          "Enable TLS 1.3 session resumption",
+          "Upgrade L2 CPU cache size",
           "Fix N+1 round trips first",
         ],
         answer: "Fix N+1 round trips first",
@@ -9505,8 +9867,8 @@ const profiles = await db.query(
         scenario: "API p50 is 30 ms, yet 1% of checkouts hang for 3.5 seconds.",
         choices: [
           "Investigate p99 tail latency (GC/locks/retries)",
-          "Raise connection pool timeout",
-          "Switch DNS TTL to 60s",
+          "Measure mean p50 latency only",
+          "Cache static PNGs in browser",
         ],
         answer: "Investigate p99 tail latency (GC/locks/retries)",
         why: "p50 hides painful tail spikes affecting your busiest users.",
@@ -9558,11 +9920,12 @@ const profiles = await db.query(
         oneLiner:
           "കൃത്യമായ സംഖ്യയല്ല, order of magnitude ഓർക്കുക: CPU cache (~1 ns), RAM (~100 ns), SSD (~100 µs), network (~1 ms), cross-continent (~100 ms). 1 network hop കുറയ്ക്കുന്നത് micro-optimization-നേക്കാൾ വലുതാണ്.",
         whatIsIt:
-          "L1 cache മുതൽ cross-continent fiber വരെയുള്ള വേഗത വ്യത്യാസം അറിയുന്നത് system design-ൽ വലിയ സഹായമാണ്.",
-        whyItMatters: "Latency × round trips ആണ് യഥാർത്ഥ വേഗത — N+1 queries API തകർക്കുന്നത് ഇതുവഴിയാണ്.",
+          "Hardware പാളികൾ തമ്മിലുള്ള ദൂര വ്യത്യാസം അറിഞ്ഞാൽ ഏത് bottleneck-ഉം വേഗം കാണാം: L1 cache (~1–10 ns) -> RAM (~100 ns) -> NVMe SSD (~100 µs) -> same-AZ network (~0.5–1 ms) -> spinning HDD (~10 ms) -> cross-continent fiber (~100–150 ms). എപ്പോഴും latency × round trips കണക്കാക്കുക.",
+        whyItMatters:
+          "ഒരു same-region network hop (~1 ms) RAM വായനയേക്കാൾ (~100 ns) ഏകദേശം 10,000 മടങ്ങ് slow ആണ്. അതിനാലാണ് N+1 SQL queries API തകർക്കുന്നതും, Redis ഒരേ AZ-ൽ വയ്ക്കുമ്പോൾ വേഗം കിട്ടുന്നതും.",
         analogy: "L1 cache 1 സെക്കന്റ് ആണെങ്കിൽ, RAM ~1.5 മിനിറ്റ്, SSD ~1 ദിവസം, വേറെ ഭൂഖണ്ഡം ~3 വർഷം!",
         realWorldUse:
-          "System design interviews-ൽ back-of-the-envelope കണക്കാക്കാനും, ORM-ലെ N+1 queries തിരുത്താനും, Redis/DB ഒരേ availability zone-ൽ വെക്കാനും ഈ അളവുകൾ സഹായിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — RAM vs SSD vs cross-continent fiber: Mumbai-ലുള്ള user US-East-ലെ dashboard തുറക്കുമ്പോൾ, RAM വായന (~100 ns) അല്ലെങ്കിൽ same-AZ Redis (~0.5 ms), NVMe SSD വായന (~100 µs) ഇതൊന്നും പ്രശ്നമല്ല. എന്നാൽ സമുദ്രം കടന്ന് 10 sequential API calls പോയാൽ 10 × ~150 ms = 1.5 സെക്കന്റ് spinner കറങ്ങും! Round trips കുറയ്ക്കുന്നതും users-ന് അടുത്ത് cache വയ്ക്കുന്നതുമാണ് എപ്പോഴും ആദ്യ പരിഹാരം.",
         thinkFirst: [
           {
             question: "Loop-നുള്ളിൽ N+1 DB calls ഓടുന്നുണ്ടോ?",
@@ -9572,16 +9935,16 @@ const profiles = await db.query(
           {
             question: "p50 40ms ആയിട്ടും users slow എന്ന് പറയുന്നുണ്ടോ?",
             ifYes: "p99 tail latency നോക്കുക (GC, locks, retries).",
-            ifNo: "Payload size നോക്കുക.",
+            ifNo: "Payload size-ഉം total RTT-ഉം നോക്കുക.",
           },
         ],
         howItWorks: [
-          "L1 cache: ~1–10 ns.",
+          "L1 / L2 CPU cache: ~1–10 ns (core-ന് തൊട്ടടുത്ത്).",
           "RAM: ~100 ns.",
-          "SSD: ~100 µs.",
-          "Same-region network: ~0.5–1 ms.",
+          "NVMe / SSD: ~100 µs.",
+          "Same-AZ network: ~0.5–1 ms.",
           "HDD seek: ~10 ms.",
-          "Cross-continent: ~100–150 ms.",
+          "Cross-continent fiber: ~100–150 ms.",
         ],
         wordsToKnow: [
           { term: "ns / µs / ms", plain: "1 ms = 1,000 µs = 1,000,000 ns." },
@@ -9593,10 +9956,14 @@ const profiles = await db.query(
         complexityOrCost: "1 network hop ≈ 10,000× RAM read",
         commonTrap: "p50 മാത്രം കണ്ട് p99 spikes അവഗണിക്കുന്നത്.",
         edgeCases: [
-          "N+1 vs batch.",
-          "Promise.all tail amplification.",
-          "Cold vs warm cache.",
-          "p99 GC/fsync spikes.",
+          "ചെറിയ test data-യിൽ ഒളിക്കുന്ന N+1 loop: 100 ഫ്രൈകൾക്ക് വെവ്വേറെ 100 തവണ വെയ്റ്ററെ വിളിക്കുന്നത് പോലെ. 3 test users-ൽ വേഗമായിരിക്കും, production-ൽ 100 ms+ നഷ്ടപ്പെടും. പരിഹാരം: WHERE id = ANY($1) വഴി ഒരൊറ്റ query ആക്കുക.",
+          "p50 കണ്ട് ആഘോഷിക്കുമ്പോൾ p99 തളരുന്നത്: 95 പേർക്ക് 1 മിനിറ്റിൽ സാധനം കിട്ടുമ്പോൾ 1 ആൾ 30 മിനിറ്റ് കാത്തുനിൽക്കുന്നത് പോലെ. പരിഹാരം: p99 tail latency എപ്പോഴും നിരീക്ഷിക്കുക.",
+          "Cold vs warm cache തെറ്റിദ്ധാരണ: മേശപ്പുറത്ത് തുറന്നുവെച്ച പുസ്തകം വായിക്കുന്നതും താഴത്തെ നിലയിൽ നിന്ന് കൊണ്ടുവരുന്നതും തമ്മിലുള്ള വ്യത്യാസം. പരിഹാരം: രണ്ടും വെവ്വേറെ measure ചെയ്യുക.",
+        ],
+        seniorEdgeCases: [
+          "Parallel fan-out tail amplification: 20 കൂട്ടുകാരെ ഒരുമിച്ച് വിളിച്ചാലും ഏറ്റവും വൈകുന്ന ആളിനായി കാക്കണം — ഓരോന്നിനും 1% delay സാധ്യതയുണ്ടെങ്കിൽ മൊത്തത്തിൽ ~18% request-കൾ slow ആകും. പരിഹാരം: fan-out കുറയ്ക്കുകയും hot data cache ചെയ്യുകയും ചെയ്യുക.",
+          "Fiber-ലെ പ്രകാശ വേഗത പരിധി: ഗ്ലാസ് ഫൈബറിൽ പ്രകാശം ~200 km/ms വേഗത്തിലേ സഞ്ചരിക്കൂ; Mumbai മുതൽ Virginia വരെ ~120 ms-ൽ താഴാൻ കഴിയില്ല. പരിഹാരം: അടുത്തുള്ള CDN edge POP-ഉം read replicas-ഉം ഉപയോഗിക്കുക.",
+          "ACID fsync ചെലവ്: RAM buffer-ൽ എഴുതുന്നത് വേഗമാണ്, പക്ഷേ power പോയാലും നഷ്ടപ്പെടാതിരിക്കാൻ SSD fsync() ചെയ്യുന്നത് ~0.1–2 ms എടുക്കും. പരിഹാരം: writes batch ചെയ്യുക.",
         ],
         interview: {
           howItIsAsked: [
@@ -9646,7 +10013,7 @@ const profiles = await db.query(
           {
             scenario: "80 sequential SQL queries കിടക്കുമ്പോൾ JS sort 0.5 ms ലാഭിക്കാൻ നോക്കുന്നു.",
             choices: [
-              "Enable TLS 1.3 session resumption",
+              "Upgrade L2 CPU cache size",
               "Fix N+1 round trips first",
               "Optimize in-memory array sorting",
             ],
@@ -9656,8 +10023,8 @@ const profiles = await db.query(
           {
             scenario: "p50 30 ms, പക്ഷേ 1% checkout 3.5 സെക്കന്റ്.",
             choices: [
-              "Raise connection pool timeout",
-              "Switch DNS TTL to 60s",
+              "Measure mean p50 latency only",
+              "Cache static PNGs in browser",
               "Investigate p99 tail latency (GC/locks/retries)",
             ],
             answer: "Investigate p99 tail latency (GC/locks/retries)",
@@ -9700,6 +10067,7 @@ const profiles = await db.query(
         badge: "1 · Silicon",
         caption:
           "CPU L1 cache (~1 ns) and RAM (~100 ns) are blazingly fast — right on the motherboard.",
+        mlCaption: "CPU L1 cache (~1 ns)-ഉം RAM (~100 ns)-ഉം motherboard-ൽ തന്നെയായതിനാൽ അതിവേഗമാണ്.",
         highlights: [
           { index: 0, tone: "ok", tag: "1×" },
           { index: 1, tone: "ok", tag: "100×" },
@@ -9728,6 +10096,8 @@ const profiles = await db.query(
         badge: "2 · Local I/O",
         caption:
           "SSD random reads (~100 µs) and same-AZ network calls (~1 ms) dominate typical API queries.",
+        mlCaption:
+          "സാധാരണ API വേഗത തീരുമാനിക്കുന്നത് SSD read (~100 µs)-ഉം same-AZ network (~1 ms)-ഉം ആണ്.",
         window: { start: 2, end: 3, label: "API sweet spot", tone: "primary" },
         highlights: [
           { index: 2, tone: "primary", tag: "SSD" },
@@ -9740,6 +10110,8 @@ const profiles = await db.query(
         badge: "3 · Far edges",
         caption:
           "HDD seeks (~10 ms) and cross-continent fiber (~100 ms) are physically constrained — cache near users!",
+        mlCaption:
+          "HDD (~10 ms)-ഉം വിദേശ fiber (~100 ms)-ഉം ഭൗതികമായി slow ആണ് — user-ന് അടുത്ത് cache ചെയ്യുക!",
         highlights: [
           { index: 4, tone: "warn", tag: "seek" },
           { index: 5, tone: "bad", tag: "fiber" },
@@ -9767,9 +10139,9 @@ const CPU_CACHES_ADV_CARD: StudyCard = {
     "Writing two threads to adjacent struct fields sharing the same 64-byte cache line (false sharing) — invalidating CPU caches constantly.",
   guide: {
     whatIsIt:
-      "Spatial locality means accessing adjacent bytes hits the same 64-byte cache line already fetched. Temporal locality means reusing the same variable keeps it hot in L1/L2.",
+      "Even when your code asks RAM for 1 single byte, the CPU always fetches a whole 64-byte block called a cache line. That creates two huge hardware superpowers: spatial locality (reading neighbors sitting on that same 64-byte shelf is basically free) and temporal locality (reusing the same variable keeps it hot inside L1/L2 cache). That is why memory layout beats textbook Big-O in real production loops.",
     whyItMatters:
-      "Big-O says traversing an array and a linked list are both O(n), yet in real hardware arrays run 5–20× faster due to cache lines and hardware prefetching.",
+      "Big-O claims looping through an array and looping through a linked list are both O(n). On a real CPU, flat arrays often run 5–20× faster because one cache-line load delivers multiple elements AND wakes up the hardware prefetcher, while linked lists stall on 100 ns RAM hops.",
     thinkFirst: [
       {
         question: "Are two threads constantly writing adjacent counters in the same object/array?",
@@ -9784,9 +10156,10 @@ const CPU_CACHES_ADV_CARD: StudyCard = {
       },
     ],
     howItWorks: [
-      "CPU requests 1 byte; RAM sends the full 64-byte cache line.",
-      "Hardware prefetcher loads the next contiguous line before you ask.",
-      "In linked lists, next pointers jump randomly — defeating prefetching.",
+      "CPU requests 1 byte; RAM ships back the entire 64-byte cache line.",
+      "The hardware prefetcher spots sequential access and grabs the next neighboring line before you ask.",
+      "Flat arrays pack elements side by side, turning almost every next read into a ~1 ns cache hit.",
+      "Linked lists scatter nodes across heap memory, defeating prefetching and causing repeated ~100 ns RAM cache misses.",
     ],
     wordsToKnow: [
       { term: "Cache line (64B)", plain: "Minimum block CPU pulls from RAM in one fetch." },
@@ -9800,11 +10173,15 @@ const CPU_CACHES_ADV_CARD: StudyCard = {
       },
     ],
     realWorldUse:
-      "High-frequency systems, game engines, columnar analytics databases (DuckDB/ClickHouse).",
+      "Real example — columnar analytics (DuckDB / ClickHouse) vs row objects: Suppose you sum 1 million order prices. In a linked list or giant array of row objects, each 64-byte cache line pulls in unused fields (email, address, notes) around one 8-byte price — wasting 85% of memory bandwidth! Columnar engines pack all 1 million prices side by side in a single flat Float64 array so EVERY 64-byte fetch delivers 8 useful prices straight to the CPU, speeding scans up 5–20×.",
     edgeCases: [
-      "False sharing slowing parallel loops dramatically when threads write adjacent struct fields.",
-      "Row-major vs column-major matrix traversal multiplying L1/L2 cache misses.",
-      "Large working sets exceeding L3 cache capacity causing sudden throughput cliffs.",
+      "Same O(n), wildly different real speed: Picture picking a tray of 8 books sitting together on one shelf vs driving across town for each chapter. Both read n chapters, yet contiguous arrays crush pointer-chasing linked lists. Fix: prefer flat arrays for hot loops.",
+      "Walking a 2D grid the wrong way: Picture reading a printed page vertically column by column instead of left to right. Jumping by stride = cols every step misses the cache line and breaks prefetching. Fix: traverse row-major (grid[r * cols + c]) in C and JS typed arrays.",
+      "Data spilling past L3 cache: Picture a desk holding 10 folders suddenly needing 50 — constant trips back to the filing room make speed fall off a cliff when your working set outgrows L3 cache into 100 ns RAM. Fix: process huge data in cache-sized chunks.",
+    ],
+    seniorEdgeCases: [
+      "False sharing on adjacent counters: Picture two chefs chopping different vegetables on one tiny cutting board — their elbows keep colliding and slowing BOTH down! When two threads write unrelated counters sitting on the same 64-byte cache line, cache coherency bounces ownership back and forth. Fix: use thread-local accumulators or pad fields onto separate 64B lines.",
+      "Array of Structs (AoS) vs Struct of Arrays (SoA): Picture opening a packed suitcase just to read the price tag on one shirt. Scanning one numeric field across row objects drags unused columns into cache; splitting hot fields into separate contiguous arrays (SoA) keeps caches full of useful bytes.",
     ],
     codeExample: {
       language: "js",
@@ -9857,14 +10234,18 @@ for (let c = 0; c < cols; c++) {
       {
         scenario:
           "Two worker threads increment two independent counters placed side by side in the same struct, yet running on 2 cores is SLOWER than 1 core.",
-        choices: ["False sharing (pad to 64B line)", "Stack overflow", "TCP TIME_WAIT"],
+        choices: [
+          "False sharing (pad to 64B line)",
+          "Heap fragmentation",
+          "Garbage collector pause",
+        ],
         answer: "False sharing (pad to 64B line)",
         why: "Both counters share one 64-byte cache line, so each write invalidates the other core's cache.",
       },
       {
         scenario:
           "A columnar analytics DB reads 1 million prices fast by storing prices in one flat Float64 array instead of row objects.",
-        choices: ["Write-ahead logging", "Spatial cache locality", "Consistent hashing"],
+        choices: ["Temporal cache reuse", "Spatial cache locality", "Pointer chasing (AoS)"],
         answer: "Spatial cache locality",
         why: "Packing prices contiguously lets every 64B cache fetch deliver 8 useful numbers at once.",
       },
@@ -9915,12 +10296,13 @@ for (let c = 0; c < cols; c++) {
         oneLiner:
           "CPU RAM-ൽ നിന്ന് 64-byte cache lines ആയാണ് ഡാറ്റ എടുക്കുന്നത്. അതിനാൽ contiguous arrays pointer-chasing linked lists-നേക്കാൾ വളരെ വേഗതയുള്ളതാണ്.",
         whatIsIt:
-          "Spatial locality: അടുത്തുള്ള bytes ഒരൊറ്റ fetch-ൽ വരും. False sharing: രണ്ട് threads ഒരേ 64B line-ൽ വേറെ fields എഴുതി വേഗത കുറയ്ക്കും.",
-        whyItMatters: "രണ്ടും O(n) ആണെങ്കിലും യഥാർത്ഥ CPU-ൽ array 5–20× വേഗതയുള്ളതാണ്.",
+          "നിങ്ങളുടെ കോഡ് RAM-ൽ നിന്ന് 1 byte ചോദിച്ചാലും CPU ഒറ്റയടിക്ക് 64-byte cache line എടുക്കും. Spatial locality (അടുത്തടുത്തുള്ള ഡാറ്റ ഒരേ fetch-ൽ കിട്ടുന്നത്), temporal locality (വീണ്ടും ഉപയോഗിക്കുന്ന variable L1/L2 cache-ൽ തന്നെ കിടക്കുന്നത്) എന്നിവയാണ് യഥാർത്ഥ CPU വേഗതയ്ക്ക് പിന്നിൽ.",
+        whyItMatters:
+          "Big-O പ്രകാരം array-യും linked list-ഉം O(n) ആണെങ്കിലും, cache lines-ഉം hardware prefetcher-ഉം കാരണം യഥാർത്ഥ CPU-ൽ array 5–20× വേഗത്തിൽ ഓടും.",
         analogy:
-          "Array ഒരൊറ്റ shelf-ൽ നിന്ന് പുസ്തകങ്ങൾ എടുക്കുന്നത് പോലെ. Linked list ഓരോ അധ്യായത്തിനും വേറെ വീട്ടിൽ പോകുന്നതുപോലെ.",
+          "Array ഒരൊറ്റ shelf-ൽ നിന്ന് പുസ്തകങ്ങൾ ഒരുമിച്ച് എടുക്കുന്നത് പോലെ. Linked list ഓരോ അധ്യായത്തിനും വേറെ വീട്ടിൽ പോകുന്നതുപോലെ.",
         realWorldUse:
-          "High-frequency systems, game engines, DuckDB/ClickHouse പോലുള്ള columnar analytics databases എന്നിവ cache locality പരമാവധി ഉപയോഗിക്കുന്നു.",
+          "യഥാർത്ഥ ഉദാഹരണം — columnar analytics (DuckDB / ClickHouse) vs row objects: 1 മില്യൺ order prices കൂട്ടുമ്പോൾ linked list അല്ലെങ്കിൽ row objects ഉപയോഗിച്ചാൽ ഒരു 64-byte cache line-ൽ ആവശ്യമില്ലാത്ത email/notes കൂടി വരും. എന്നാൽ columnar databases എല്ലാ prices-ഉം ഒരേ flat Float64 array-യിൽ അടുത്തടുത്ത് വയ്ക്കുന്നതിനാൽ ഓരോ 64B fetch-ലും 8 ഉപയോഗപ്രദമായ prices കിട്ടും — വേഗത 5–20× കൂടും!",
         thinkFirst: [
           {
             question: "രണ്ട് threads ഒരേ object-ൽ അടുത്തടുത്ത counters തുടർച്ചയായി update ചെയ്യുന്നുണ്ടോ?",
@@ -9934,9 +10316,10 @@ for (let c = 0; c < cols; c++) {
           },
         ],
         howItWorks: [
-          "CPU 64B cache line വായിക്കുന്നു.",
-          "Prefetcher അടുത്ത line മുന്നേ എടുക്കുന്നു.",
-          "Linked list random jumps prefetch നശിപ്പിക്കുന്നു.",
+          "CPU 1 byte ചോദിക്കുമ്പോൾ RAM മുഴുവൻ 64-byte cache line നൽകുന്നു.",
+          "Hardware prefetcher അടുത്ത തുടർച്ചയായ line മുൻകൂട്ടി എടുക്കുന്നു.",
+          "Flat arrays-ൽ അടുത്ത വായന ~1 ns cache hit ആകും.",
+          "Linked lists പലയിടത്തായി ചിതറിക്കിടക്കുന്നതിനാൽ ~100 ns cache misses ഉണ്ടാകും.",
         ],
         wordsToKnow: [
           { term: "Cache line (64B)", plain: "CPU RAM-ൽ നിന്ന് എടുക്കുന്ന ഏറ്റവും ചെറിയ കഷ്ണം." },
@@ -9948,9 +10331,13 @@ for (let c = 0; c < cols; c++) {
         complexityOrCost: "Cache hit: ~1 ns · RAM miss: ~100 ns",
         commonTrap: "രണ്ട് threads അടുത്തുള്ള fields എഴുതുന്നത് (false sharing).",
         edgeCases: [
-          "False sharing parallel loops-നെ ഒരുപാട് slow ആക്കും.",
-          "Row-major vs column-major traversal cache misses കൂട്ടും.",
-          "Working set L3 cache കവിഞ്ഞാൽ വേഗത പെട്ടെന്ന് കുറയും.",
+          "രണ്ടും O(n) ആയിട്ടും വലിയ വേഗത വ്യത്യാസം: ഒരേ shelf-ൽ നിന്ന് 8 പുസ്തകം എടുക്കുന്നതും ഓരോ അധ്യായത്തിനും വേറെ സ്ഥലത്ത് പോകുന്നതും പോലെ. പരിഹാരം: hot loops-ൽ flat arrays ഉപയോഗിക്കുക.",
+          "2D grid തെറ്റായ ദിശയിൽ വായിക്കുന്നത്: പുസ്തകം വരിവരിയായി അല്ലാതെ മുകളിൽ നിന്ന് താഴേക്ക് വായിക്കുന്നത് പോലെ cache misses കൂടും. പരിഹാരം: row-major (grid[r * cols + c]) ക്രമത്തിൽ വായിക്കുക.",
+          "Working set L3 cache കവിയുന്നത്: 10 ഫയലുകൾ കൊള്ളുന്ന മേശയിൽ 50 ഫയലുകൾ വേണ്ടിവരുമ്പോൾ RAM-ലേക്ക് ഓടി വേഗത പെട്ടെന്ന് കുറയും. പരിഹാരം: വലിയ ഡാറ്റ ചെറിയ chunks ആക്കി process ചെയ്യുക.",
+        ],
+        seniorEdgeCases: [
+          "False sharing parallel loops-നെ slow ആക്കുന്നത്: ഒരേ ചെറിയ cutting board-ൽ രണ്ട് ഷെഫുമാർ വേറെ പച്ചക്കറി അരിയുമ്പോൾ കൈമുട്ടുകൾ തട്ടി രണ്ടുപേരും slow ആകുന്നതുപോലെ. പരിഹാരം: thread-local accumulators ഉപയോഗിക്കുക അല്ലെങ്കിൽ 64B line-ലേക്ക് pad ചെയ്യുക.",
+          "AoS vs SoA layout: ഒരു ഷർട്ടിന്റെ വില കാണാൻ മുഴുവൻ സ്യൂട്ട്കേസ് തുറക്കുന്നത് പോലെ row objects അനാവശ്യ columns കൂടി cache-ൽ നിറയ്ക്കും. SoA വഴി ആവശ്യമുള്ള numeric column മാത്രം അടുത്തടുത്ത് വയ്ക്കാം.",
         ],
         interview: {
           howItIsAsked: [
@@ -10002,13 +10389,17 @@ for (let c = 0; c < cols; c++) {
           {
             scenario:
               "ഒരേ struct-ലെ അടുത്തടുത്ത രണ്ട് counters രണ്ട് threads കൂട്ടുമ്പോൾ 2 cores 1-നേക്കാൾ slow ആയി.",
-            choices: ["Stack overflow", "TCP TIME_WAIT", "False sharing (pad to 64B line)"],
+            choices: [
+              "Heap fragmentation",
+              "Garbage collector pause",
+              "False sharing (pad to 64B line)",
+            ],
             answer: "False sharing (pad to 64B line)",
             why: "ഒരേ 64B line share ചെയ്യുന്നതിനാൽ ഓരോ write-ഉം മറ്റേ core-ന്റെ cache invalid ആക്കും.",
           },
           {
             scenario: "Row objects-ന് പകരം flat Float64 array വെച്ചപ്പോൾ 1M prices വായന വളരെ വേഗമായി.",
-            choices: ["Spatial cache locality", "Consistent hashing", "Write-ahead logging"],
+            choices: ["Spatial cache locality", "Pointer chasing (AoS)", "Temporal cache reuse"],
             answer: "Spatial cache locality",
             why: "തുടർച്ചയായ storage കാരണം ഒരു 64B fetch-ൽ 8 prices ഒരുമിച്ച് കിട്ടും.",
           },

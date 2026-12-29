@@ -28,17 +28,24 @@ function computeCellWidth(lesson: ArrayVisualLesson): number {
   return Math.max(MIN_CELL_W, Math.min(MAX_CELL_W, Math.ceil(maxChars * 9.5 + 24)));
 }
 
-export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
+export function ArrayStepPlayer({
+  lesson,
+  lang = "en",
+}: {
+  lesson: ArrayVisualLesson;
+  lang?: "en" | "ml";
+}) {
   const count = lesson.values.length;
   const cellW = computeCellWidth(lesson);
   const isWide = cellW > 76;
   const width = PAD_X * 2 + count * cellW + (count - 1) * CELL_GAP;
 
   return (
-    <PlayerShell title={lesson.title} goal={lesson.goal} steps={lesson.steps}>
+    <PlayerShell title={lesson.title} goal={lesson.goal} steps={lesson.steps} lang={lang}>
       {(stepIndex) => {
         const step = lesson.steps[stepIndex];
         if (!step) return null;
+        const caption = lang === "ml" && step.mlCaption ? step.mlCaption : step.caption;
         const values = step.values ?? lesson.values;
         const highlights = new Map(step.highlights.map((h) => [h.index, h]));
         const pointers = computePointerOffsets(step.pointers);
@@ -50,7 +57,7 @@ export function ArrayStepPlayer({ lesson }: { lesson: ArrayVisualLesson }) {
             className={isWide ? styles.svgArrayWide : styles.svg}
             viewBox={`0 0 ${String(width)} ${String(height)}`}
             role="img"
-            aria-label={`${lesson.title} — step ${String(stepIndex + 1)}: ${step.caption}`}
+            aria-label={`${lesson.title} — step ${String(stepIndex + 1)}: ${caption}`}
           >
             {step.window ? (
               <g>
