@@ -28,8 +28,12 @@ src/
     describe-status.ts  ApiStatus → footer sentence (names the fixing command in development only)
     navigation.ts     NAV_ITEMS, isCurrentSection
     format-elapsed.ts seconds → "12:05" / "1:02:05"
+    smart-search.ts   zero-dependency ranked fuzzy search (Damerau-Levenshtein typos, synonyms, subsequences)
   components/         one component + its .module.css each
-    AppShell          frame of every page: skip link, nav, timer, content, status footer
+    AppShell          frame of every page: pinned rail, pinned TopBar, scrolling main canvas, pinned status footer
+    TopBar            client; fixed top bar with circular Back button, breadcrumb, centered GlobalSearch, and + Log problem
+    GlobalSearch      client; Cmd/Ctrl+K (and "/") typo-tolerant combobox search dropdown with keyboard navigation
+    SearchData        async server component feeding live syllabus topics + Study Cards into GlobalSearch
     NavLinks          client; sidebar on desktop, bottom bar on phones
     ActiveTimer       async server component in the rail, loads GET /study-sessions/current
     TimerIndicator    client; idle, or ticking ember link to /sessions (click opens Stop)
@@ -38,7 +42,9 @@ src/
     ConfirmButton     client; a delete button that asks first, in place
     visual-lessons/   TopicStudyCard (Warm Paper toggle), PlayerShell, ArrayStepPlayer, FlowStepPlayer, ComparePlayer, VisualLessonPlayer
   content/
-    visual-lessons.ts validated 5 pilot SVG visual lessons + Module 2.2 Core Study Cards
+    visual-lessons.ts validated visual lessons + Study Cards index (wires modules/* + Module 2.2 Core cards)
+    modules/
+      module-1.ts     Module 1 (CS Fundamentals): all 27 topics (21 Core 3-tab SVG lessons + 6 Adv cards, EN + ML)
   app/
     globals.css       design tokens (light/dark + scoped Warm Paper reading mode) + base styles
     layout.tsx        fonts (next/font), metadata title template, AppShell
@@ -48,7 +54,7 @@ src/
       ProblemForm     client; used by both "log" and "edit"
       PatternPicker   client; searchable combobox with 1-3 chips, Arrow keys + Enter + Backspace
     sessions/         live timer, manual entry, Mon-Sun week groups (TopicPicker combobox)
-    syllabus/         collapsible modules, URL filters, inline TopicStatusSelect
+    syllabus/         collapsible modules, URL filters, inline TopicStatusSelect, SyllabusListState (remembers open modules & scroll)
     modules/[id]/     Done-when checklist (DoneWhenChecklist)
     topics/[id]/      status, Start timer button, TopicStudyCard (when authored), TopicNoteEditor (+ safe TopicNotePreview), SessionRow list, linked problems
     page.tsx          home dashboard (DASH-1..6), styled by dashboard.module.css

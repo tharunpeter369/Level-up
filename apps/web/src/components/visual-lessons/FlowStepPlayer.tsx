@@ -2,27 +2,46 @@
 
 import type { FlowVisualLesson } from "@skillforge/shared";
 import { useId } from "react";
-import { computeFlowLayout } from "./player-state.ts";
+import { computeEdgeLanes, computeFlowLayout, type FlowLayoutConfig } from "./player-state.ts";
 import { PlayerShell } from "./PlayerShell.tsx";
 import styles from "./visual-lessons.module.css";
 
-const COL_PITCH = 148;
-const ROW_PITCH = 104;
-const PAD_X = 24;
-const PAD_Y = 30;
-const NODE_W = 112;
-const NODE_H = 56;
+const LANE_SPACING = 36;
 
-function nodePos(col: number, row: number): { x: number; y: number; cx: number; cy: number } {
-  const x = PAD_X + col * COL_PITCH;
-  const y = PAD_Y + row * ROW_PITCH;
-  return { x, y, cx: x + NODE_W / 2, cy: y + NODE_H / 2 };
+function nodePos(
+  col: number,
+  row: number,
+  layout: FlowLayoutConfig,
+): { x: number; y: number; cx: number; cy: number } {
+  const x = layout.padX + col * layout.colPitch;
+  const y = layout.padY + row * layout.rowPitch;
+  return { x, y, cx: x + layout.nodeWidth / 2, cy: y + layout.nodeHeight / 2 };
+}
+
+function edgeEndpoints(
+  start: { cx: number; cy: number },
+  end: { cx: number; cy: number },
+  lane: number,
+  layout: FlowLayoutConfig,
+): { x1: number; y1: number; x2: number; y2: number; mx: number; my: number; horizontal: boolean } {
+  const dx = end.cx - start.cx;
+  const dy = end.cy - start.cy;
+  const horizontal = Math.abs(dx) >= Math.abs(dy);
+  const offset = lane * LANE_SPACING;
+
+  const x1 = horizontal ? start.cx + Math.sign(dx) * (layout.nodeWidth / 2) : start.cx + offset;
+  const y1 = horizontal ? start.cy + offset : start.cy + Math.sign(dy) * (layout.nodeHeight / 2);
+  const x2 = horizontal ? end.cx - Math.sign(dx) * (layout.nodeWidth / 2 + 4) : end.cx + offset;
+  const y2 = horizontal ? end.cy + offset : end.cy - Math.sign(dy) * (layout.nodeHeight / 2 + 4);
+
+  return { x1, y1, x2, y2, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, horizontal };
 }
 
 export function FlowStepPlayer({ lesson }: { lesson: FlowVisualLesson }) {
   const markerId = useId().replace(/:/g, "");
   const activeMarkerId = `${markerId}-active`;
-  const layout = computeFlowLayout(lesson.nodes);
+  const { lanes, maxGroupSize } = computeEdgeLanes(lesson.edges);
+  const layout = computeFlowLayout(lesson.nodes, maxGroupSize);
   const nodeMap = new Map(lesson.nodes.map((node) => [node.id, node]));
 
   return (
@@ -76,45 +95,50 @@ export function FlowStepPlayer({ lesson }: { lesson: FlowVisualLesson }) {
               const fromNode = nodeMap.get(edge.from);
               const toNode = nodeMap.get(edge.to);
               if (!fromNode || !toNode) return null;
-              const start = nodePos(fromNode.col, fromNode.row);
-              const end = nodePos(toNode.col, toNode.row);
-
-              const dx = end.cx - start.cx;
-              const dy = end.cy - start.cy;
-              const x1 =
-                Math.abs(dx) >= Math.abs(dy) ? start.cx + Math.sign(dx) * (NODE_W / 2) : start.cx;
-              const y1 =
-                Math.abs(dx) >= Math.abs(dy) ? start.cy : start.cy + Math.sign(dy) * (NODE_H / 2);
-              const x2 =
-                Math.abs(dx) >= Math.abs(dy) ? end.cx - Math.sign(dx) * (NODE_W / 2 + 4) : end.cx;
-              const y2 =
-                Math.abs(dx) >= Math.abs(dy) ? end.cy : end.cy - Math.sign(dy) * (NODE_H / 2 + 4);
+              const start = nodePos(fromNode.col, fromNode.row, layout);
+              const end = nodePos(toNode.col, toNode.row, layout);
+              const lane = lanes.get(edge.id) ?? 0;
+              const pts = edgeEndpoints(start, end, lane, layout);
               const isActive = activeEdges.has(edge.id) || step.packet?.edgeId === edge.id;
-              const midX = (x1 + x2) / 2;
-              const midY = (y1 + y2) / 2 - 8;
+              const labelW = edge.label ? Math.max(28, edge.label.length * 6.5 + 10) : 0;
 
               return (
                 <g key={edge.id}>
                   <line
                     className={`${styles.edgeLine ?? ""} ${styles.animated ?? ""}`}
                     data-active={isActive ? "true" : "false"}
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
+                    x1={pts.x1}
+                    y1={pts.y1}
+                    x2={pts.x2}
+                    y2={pts.y2}
                     markerEnd={`url(#${isActive ? activeMarkerId : markerId})`}
                   />
                   {edge.label && step.packet?.edgeId !== edge.id ? (
-                    <text className={styles.edgeLabel} x={midX} y={midY} textAnchor="middle">
-                      {edge.label}
-                    </text>
+                    <g>
+                      <rect
+                        className={styles.edgeLabelBg}
+                        x={pts.mx - labelW / 2}
+                        y={pts.my - (pts.horizontal ? 18 : 8)}
+                        width={labelW}
+                        height={14}
+                        rx={4}
+                      />
+                      <text
+                        className={styles.edgeLabel}
+                        x={pts.mx}
+                        y={pts.my - (pts.horizontal ? 7 : -3)}
+                        textAnchor="middle"
+                      >
+                        {edge.label}
+                      </text>
+                    </g>
                   ) : null}
                 </g>
               );
             })}
 
             {lesson.nodes.map((node) => {
-              const pos = nodePos(node.col, node.row);
+              const pos = nodePos(node.col, node.row, layout);
               const state = nodeStates.get(node.id);
               const tone = state?.tone ?? (activeNodes.has(node.id) ? "primary" : "neutral");
               return (
@@ -124,27 +148,27 @@ export function FlowStepPlayer({ lesson }: { lesson: FlowVisualLesson }) {
                     data-tone={tone}
                     x={pos.x}
                     y={pos.y}
-                    width={NODE_W}
-                    height={NODE_H}
+                    width={layout.nodeWidth}
+                    height={layout.nodeHeight}
                     rx={8}
                   />
                   <text
                     className={styles.nodeLabel}
                     x={pos.cx}
-                    y={pos.y + (node.sublabel || state?.tag ? 23 : 33)}
+                    y={pos.cy + (node.sublabel || state?.tag ? -5 : 4)}
                     textAnchor="middle"
                   >
                     {node.label}
                   </text>
                   {state?.tag ? (
-                    <text className={styles.cellTag} x={pos.cx} y={pos.y + 41} textAnchor="middle">
+                    <text className={styles.cellTag} x={pos.cx} y={pos.cy + 13} textAnchor="middle">
                       {state.tag}
                     </text>
                   ) : node.sublabel ? (
                     <text
                       className={styles.nodeSublabel}
                       x={pos.cx}
-                      y={pos.y + 41}
+                      y={pos.cy + 13}
                       textAnchor="middle"
                     >
                       {node.sublabel}
@@ -154,26 +178,31 @@ export function FlowStepPlayer({ lesson }: { lesson: FlowVisualLesson }) {
               );
             })}
 
-            {step.packet && packetFrom && packetTo ? (
+            {step.packet && packetEdge && packetFrom && packetTo ? (
               <g>
                 {(() => {
-                  const start = nodePos(packetFrom.col, packetFrom.row);
-                  const end = nodePos(packetTo.col, packetTo.row);
-                  const mx = (start.cx + end.cx) / 2;
-                  const my = (start.cy + end.cy) / 2;
+                  const start = nodePos(packetFrom.col, packetFrom.row, layout);
+                  const end = nodePos(packetTo.col, packetTo.row, layout);
+                  const lane = lanes.get(packetEdge.id) ?? 0;
+                  const pts = edgeEndpoints(start, end, lane, layout);
                   const pillW = Math.max(46, step.packet.label.length * 7 + 16);
                   return (
                     <>
                       <rect
                         className={`${styles.pointerPill ?? ""} ${styles.animated ?? ""}`}
                         data-tone={step.packet.tone}
-                        x={mx - pillW / 2}
-                        y={my - 11}
+                        x={pts.mx - pillW / 2}
+                        y={pts.my - 11}
                         width={pillW}
                         height={22}
                         rx={11}
                       />
-                      <text className={styles.pointerText} x={mx} y={my + 4} textAnchor="middle">
+                      <text
+                        className={styles.pointerText}
+                        x={pts.mx}
+                        y={pts.my + 4}
+                        textAnchor="middle"
+                      >
                         {step.packet.label}
                       </text>
                     </>

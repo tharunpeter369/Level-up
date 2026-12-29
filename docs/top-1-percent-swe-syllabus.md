@@ -36,51 +36,105 @@ These are what separate engineers who understand systems from those who only kno
 
 ### 1.1 Operating Systems
 
+> **Learning order & think-first habit (OS):** Start with _processes vs threads_, then _memory_, then _concurrency bugs_, and finish with _non-blocking I/O_. For any OS question, ask: **(1)** Is the work CPU-bound or I/O-bound? **(2)** Is state shared across threads or isolated per process? **(3)** What happens when the machine hits memory or connection limits?
+
 - [Core] Processes vs threads, context switching, CPU scheduling basics
-- [Core] Concurrency: race conditions, mutexes, semaphores, deadlocks and how to prevent them
+  - _Think first:_ Pick processes for crash isolation and memory safety; pick threads for cheap communication over shared state — then plan for locks.
+  - _Edge cases to practice:_ fork + copy-on-write (memory spikes only when pages are written), creating one thread per request vs a bounded thread pool, context-switch thrashing when runnable threads far exceed CPU cores, and zombie/orphan processes.
 - [Core] Memory: stack vs heap, virtual memory, paging, garbage collection basics
+  - _Think first:_ Separate _virtual address space_ from _physical RAM_ (RSS) — a process can allocate more than RAM and still crawl from swapping.
+  - _Edge cases to practice:_ stack overflow from deep recursion, memory leaks even with GC (forgotten listeners, unbounded caches), page-fault thrashing (swap storm), Linux OOM killer stopping a process, and stop-the-world GC pauses hurting `p99` latency.
+- [Core] Concurrency: race conditions, mutexes, semaphores, deadlocks and how to prevent them
+  - _Think first:_ Before adding a lock, ask whether you can remove shared mutable state completely (message passing, immutable data, or atomic ops).
+  - _Edge cases to practice:_ the four deadlock conditions (_mutual exclusion_, _hold-and-wait_, _no preemption_, and _circular wait_ — break _circular wait_ with a fixed lock order), check-then-act races (`if (!exists) insert()`), starvation under unfair locks, priority inversion, and mutex (1 owner) vs semaphore (count permits, no owner).
 - [Core] Blocking vs non-blocking I/O, async I/O, and how epoll/kqueue enable Node's model
+  - _Think first:_ Ask whether the task waits on _network/disk_ (event loop shines) or burns _CPU_ (blocks every other user on Node's single JS thread).
+  - _Edge cases to practice:_ CPU-heavy work (image resizing, huge `JSON.parse`, bcrypt) starving the event loop, `dns.lookup()` and `fs` calls using libuv's default 4-thread pool (whereas `dns.resolve*()` uses `c-ares` directly and bypasses the pool), `select`/`poll` `O(n)` scanning vs `epoll`/`kqueue` ready-event delivery, open file-descriptor limits (`ulimit -n` / `EMFILE`) and per-connection socket memory when scaling toward 10,000 concurrent connections, and backpressure when producers outpace slow clients.
 - [Adv] File systems, page cache, system calls
+  - _Interview focus:_ Explain why reads right after a write feel instant (OS page cache), why databases call `fsync` before confirming durable commits, and the user-to-kernel mode switch cost of syscalls.
 
 ### 1.2 Networking
 
-- [Core] TCP/IP model, TCP vs UDP, the TCP handshake
-- [Core] HTTP/1.1 vs HTTP/2 vs HTTP/3, status codes, headers, caching headers
-- [Core] HTTPS and the TLS handshake, certificates
+> **Think first (Networking):** Trace every request layer by layer: **name (DNS) → connection (TCP) → encryption (TLS) → HTTP rules & caching**. For real-time features, ask one question first: _does the client need to send frequent messages back?_ (No → SSE; Yes → WebSockets.)
+
 - [Core] DNS resolution step by step
+  - _Think first:_ Short TTL speeds up failover during outages but raises lookup load; long TTL cuts lookup latency but slows cutovers.
+  - _Edge cases to practice:_ OS/browser/ISP caches ignoring short TTLs, `NXDOMAIN` negative caching, UDP 512-byte responses falling back to TCP, `CNAME` chains adding extra hops (and not allowed at the zone apex), and DNS timeouts vs instant connection failures.
+- [Core] TCP/IP model, TCP vs UDP, the TCP handshake
+  - _Think first:_ Choose TCP when losing or reordering bytes breaks correctness (APIs, DBs, payments); choose UDP when low latency beats perfect delivery (video calls, gaming, DNS).
+  - _Edge cases to practice:_ `SYN` floods and SYN cookies, `TIME_WAIT` socket exhaustion from short-lived connections (fix with keep-alive/pooling), half-open connections after silent crashes (need heartbeats/timeouts), and 3-way handshake + 4-way teardown cost on high-RTT links.
+- [Core] HTTPS and the TLS handshake, certificates
+  - _Think first:_ Slow asymmetric crypto only verifies identity and agrees on a secret during the handshake; fast symmetric crypto encrypts all traffic afterward.
+  - _Edge cases to practice:_ expired or SAN-mismatched certificates, missing intermediate certs in the server chain, TLS 1.2 (2 RTT) vs TLS 1.3 (1 RTT; `0-RTT` replay risk), client clock skew breaking validity checks, and certificate pinning rollout risks.
+- [Core] HTTP/1.1 vs HTTP/2 vs HTTP/3, status codes, headers, caching headers
+  - _Think first:_ For caching, check two things: _can a shared CDN cache this user's response?_ (`public` vs `private`), and _how do we re-verify freshness cheaply?_ (`ETag` / `Cache-Control`).
+  - _Edge cases to practice:_ head-of-line blocking in HTTP/1.1 (per connection), HTTP/2 (TCP packet loss stalls multiplexed streams), and fixed by QUIC/UDP in HTTP/3; `401` (unauthenticated) vs `403` (forbidden); `307`/`308` preserving the HTTP method (unlike `301`/`302` potentially rewriting `POST` → `GET`); `429` with `Retry-After`; `502` (bad upstream response) vs `503` (overloaded/unavailable) vs `504` (upstream timeout); and missing `Vary` headers leaking wrong cached responses.
 - [Core] WebSockets vs Server-Sent Events vs long polling
+  - _Think first:_ Pick the simplest tool that fits: polling for rare checks, SSE for one-way server streams (AI token streaming, live feeds), WebSockets only for low-latency two-way chat or collaboration.
+  - _Edge cases to practice:_ reconnect storms after deploys (use exponential backoff + jitter), auth on WebSockets (browsers can't set custom headers on the upgrade request — use cookies or short-lived tickets), proxies dropping idle connections (heartbeats/ping-pong), scaling across multiple servers (sticky sessions or Redis pub/sub fan-out), and SSE hitting HTTP/1.1's per-origin connection limit.
 - [Core] CORS, cookies, same-origin policy
+  - _Think first:_ CORS is enforced by the **browser**, never as server-side security — `curl` and attackers bypass it completely.
+  - _Edge cases to practice:_ preflight `OPTIONS` triggered by custom headers/`Content-Type: application/json`/`PUT`/`DELETE`, wildcard `*` rejected with `Access-Control-Allow-Credentials: true`, adding `Vary: Origin` when dynamically reflecting `Access-Control-Allow-Origin` so caches don't leak headers across origins, `SameSite=Lax` vs `Strict` vs `None; Secure` (CSRF risk), `HttpOnly` protecting tokens from XSS, and subdomains (`api.example.com` vs `app.example.com`) counting as cross-origin.
 - [Core] "What happens when you type a URL and press Enter", end to end
-  - _Edge cases to practice:_ DNS/HTTP cache hits (`304 Not Modified`), redirects (`301`/`302`) and HSTS HTTPS upgrade, CDN edge hit vs origin miss, and render-blocking CSS/JS delaying first paint.
+  - _Think first:_ Answer in two passes — give a clean 60-to-90-second end-to-end overview first (URL parse → cache/DNS → TCP + TLS → HTTP request/LB/app/DB → response → browser render), then offer to zoom into whichever layer the interviewer cares about.
   - _Edge cases to practice:_ DNS/HTTP cache hits (`304 Not Modified`), redirects (`301`/`302`) and HSTS HTTPS upgrade, CDN edge hit vs origin miss, and render-blocking CSS/JS delaying first paint.
 - [Adv] Proxies, reverse proxies, CDNs at the network level, TCP congestion control basics
+  - _Interview focus:_ Contrast forward proxy (acts for clients) vs reverse proxy (TLS termination, routing, caching, shielding origins), Anycast routing for CDNs, and TCP slow-start costing extra RTTs on cold connections.
 
 ### 1.3 Database Internals
 
+> **Think first (Databases):** Always check **read vs write ratio** and **correctness vs latency**. Ask: **(1)** Which query runs most often, and how many rows does it return? **(2)** What breaks if two users update the same row at the same time? **(3)** Can a schema change block live traffic?
+
 - [Core] SQL fluency: joins, GROUP BY, subqueries, window functions, CTEs (learn PostgreSQL properly, not just MongoDB)
+  - _Think first:_ Use `WHERE` to filter _before_ grouping, `HAVING` _after_ grouping, and window functions (`ROW_NUMBER`, `LAG`, `SUM OVER`) when you need per-row context without collapsing rows.
+  - _Edge cases to practice:_ `NULL` traps (`x != 'a'` drops `NULL`, `COUNT(*)` vs `COUNT(col)`, `NOT IN` returning zero rows if any subquery value is `NULL`), a `LEFT JOIN` accidentally turned into an `INNER JOIN` by filtering the right table in `WHERE`, 1-to-many joins multiplying totals, and tie behavior in `RANK()` vs `DENSE_RANK()` vs `ROW_NUMBER()`.
 - [Core] Indexes: B-trees, composite and covering indexes, when an index doesn't help
-  - _Edge cases to practice:_ tiny tables (Seq Scan wins), low selectivity (95% same value), `LOWER(email)` hiding an index, composite column order (leftmost prefix), and write slowdown per extra index.
-  - _Edge cases to practice:_ tiny tables (Seq Scan wins), low selectivity (95% same value), `LOWER(email)` hiding an index, composite column order (leftmost prefix), and write slowdown per extra index.
+  - _Think first:_ Follow the **ESR rule (Equality → Sort → Range)** for composite indexes (e.g. `(tenant_id, status, created_at)`) — putting a range column before a different sort column still forces an extra sort; add `INCLUDE` covering columns only when index-only scans beat the extra index size.
+  - _Edge cases to practice:_ tiny tables (Seq Scan wins), low selectivity (95% same value), `LOWER(email)` hiding an index, leading-wildcard `LIKE '%foo%'`, implicit type-cast mismatches (e.g. string compared to integer column), composite column order (leftmost prefix), and write slowdown per extra index.
 - [Core] Transactions and ACID, isolation levels and their anomalies (dirty reads, phantom reads, etc.)
+  - _Think first:_ Postgres defaults to `READ COMMITTED` — if you read a value, check a rule in code, and write back, you need stronger protection (atomic `UPDATE`, row lock, or `SERIALIZABLE` + retry).
+  - _Edge cases to practice:_ Postgres quirks (`READ UNCOMMITTED` behaves like `READ COMMITTED` with no dirty reads; `REPEATABLE READ` already prevents phantom reads yet still allows write skew), lost updates and write skew (e.g. two on-call staff both dropping out under `REPEATABLE READ`), phantom rows on range queries in other databases, retrying serialization failures (`40001` in Postgres), and non-repeatable reads returning different answers inside one `READ COMMITTED` transaction.
 - [Core] Normalization vs denormalization
+  - _Think first:_ Start normalized (one source of truth, safe writes), then denormalize **only measured hot reads** where joins genuinely hurt latency — and define how stale copies stay in sync.
+  - _Edge cases to practice:_ update anomalies when copied data drifts out of sync, intentional historical snapshots (saving order price at purchase time), and cramming relational data into unbounded JSON/array columns.
 - [Core] Row locking, deadlocks, and concurrency control (SELECT ... FOR UPDATE, optimistic vs pessimistic locking)
-  - _Edge cases to practice:_ deadlocks from opposite lock order (always lock by ascending `id`), never calling slow external APIs inside a locked transaction, missing rows, and `SKIP LOCKED` vs atomic `WHERE stock > 0`.
-  - _Edge cases to practice:_ deadlocks from opposite lock order (always lock by ascending `id`), never calling slow external APIs inside a locked transaction, missing rows, and `SKIP LOCKED` vs atomic `WHERE stock > 0`.
+  - _Think first:_ Use **optimistic locking** (`version` column + retry) when conflicts are rare; use **pessimistic locking** (`FOR UPDATE`) or a single conditional `UPDATE` when contention is high and retrying is costly (wallets, inventory).
+  - _Edge cases to practice:_ deadlocks from opposite lock order (always lock by ascending `id`), never calling slow external APIs inside a locked transaction, `SELECT ... FOR UPDATE` not being able to lock a row that doesn't exist yet (so concurrent inserts need a `UNIQUE` constraint), checking 0 rows affected on optimistic `UPDATE ... WHERE version = ?`, and `SKIP LOCKED` (for worker queues claiming jobs without blocking each other) vs atomic `WHERE stock > 0`.
 - [Core] Zero-downtime database migrations (expand-and-contract pattern, safe indexes, backfills)
+  - _Think first:_ Assume **old and new app code run together** during deploy — keep every schema step compatible with both versions before renaming or dropping anything.
+  - _Edge cases to practice:_ `CREATE INDEX CONCURRENTLY` (cannot run inside a transaction block; clean up `INVALID` indexes if it fails), setting `lock_timeout` so `ALTER TABLE` never queue-blocks live traffic, adding `NOT NULL` safely (`CHECK ... NOT VALID` → batched backfill → `VALIDATE CONSTRAINT`), and idempotent, resumable backfills.
 - [Adv] B-trees vs LSM trees, write-ahead logs, MVCC vs locking
+  - _Interview focus:_ Explain read/write amplification (LSM excels at heavy writes; B-tree gives predictable point/range reads), why WAL recovers crashes without flushing every data page, and Postgres MVCC bloat requiring `VACUUM`.
 - [Adv] Query planners and reading EXPLAIN output
+  - _Interview focus:_ Run `EXPLAIN (ANALYZE, BUFFERS)` — compare _estimated vs actual rows_ (stale stats), spot `Seq Scan` or `Sort` spilling to disk, and distinguish nested loop, hash join, and merge join.
+
+> **Production note (Connection pooling):** Every Postgres connection is its own backend process, so serverless functions or dozens of Node pods quickly exhaust `max_connections`. Put a pooler like **PgBouncer** (transaction mode) in front of Postgres, and watch for session-only features (prepared statements, advisory locks) that need care in transaction pooling.
 
 ### 1.4 Distributed Systems Basics
 
+> **Think first (Distributed Systems):** Assume the **network will delay, drop, reorder, or duplicate every message**. Never ask _"does this fail?"_ — ask _"what happens when the client times out after the server already succeeded?"_
+
 - [Core] CAP theorem and PACELC, consistency models (strong, eventual, read-your-writes)
+  - _Think first:_ Network partitions (_P_) happen in real life, so during a partition you choose **CP** (refuse requests on the unavailable side rather than serve stale or conflicting data) or **AP** (serve potentially stale data); during _normal_ operation (PACELC), you still trade **latency vs consistency**.
+  - _Edge cases to practice:_ replication lag right after a user edits their profile (fix with read-your-writes via primary pin or version token), linearizability vs sequential vs eventual consistency, and split-brain where two sides both act as leader.
 - [Core] Replication and partitioning concepts
+  - _Think first:_ Replication copies the _same_ data for read scale and fault tolerance; partitioning (sharding) splits _different_ data so one machine isn't the storage or write limit.
+  - _Edge cases to practice:_ async replication lag (recent writes lost on sudden leader failover), quorum reads/writes (`R + W > N`) and partial-failure detection (timeouts, heartbeats, GC pause mistaken for a dead node), hot partitions / celebrity keys overloading one shard, slow cross-shard transactions and scatter-gather queries, and rebalancing shards without downtime (consistent hashing).
 - [Core] Idempotency, retries, and why "exactly-once" delivery is hard
+  - _Think first:_ Aim for **at-least-once delivery + idempotent handlers** — that gives _effectively-once_ behavior without impossible network guarantees.
+  - _Edge cases to practice:_ retry storms multiplying outage load (cap retries + exponential backoff + full jitter), client timeout after server commit (require an `Idempotency-Key` saved atomically with the write), reusing the same `Idempotency-Key` with a different payload (reject with `409`/`422`), concurrent in-flight duplicate requests (return `409` or deduplicate via a unique constraint), out-of-order duplicate webhooks/queue messages (guard with version/timestamp), and non-idempotent side effects (emails, double charges).
 - [Adv] Consensus (Raft at a conceptual level), clocks and ordering, leader election
+  - _Interview focus:_ Explain why wall clocks drift (use logical clocks, sequence numbers, or fencing tokens instead of `Date.now()` for ordering), why Raft needs a majority quorum (`2f + 1` nodes tolerate `f` failures), and split votes during leader election.
 
 ### 1.5 Computer Architecture (light)
 
+> **Think first (Architecture):** Memorize **orders of magnitude**, not exact nanoseconds (L1/L2 CPU cache ~1–10ns vs RAM ~100ns vs SSD ~100µs vs same-region network ~0.5–1ms vs HDD random seek ~10ms vs cross-continent ~100ms). That instinct catches bad designs (like N+1 network calls or random disk seeks) immediately.
+
 - [Core] "Latency numbers every programmer should know"
+  - _Think first:_ Multiply **latency × round trips** before micro-optimizing — saving 1ms of CPU never beats removing 1 cross-region network hop (~100ms) or 100 sequential DB queries.
+  - _Edge cases to practice:_ N+1 sequential calls vs batched/parallel requests (where `Promise.all` is still gated by the _slowest_ call), cold-start/cache-miss vs warm-cache latency, and `p50` hiding painful `p99` tail spikes from GC, disk flushes, or retries.
 - [Adv] CPU caches and memory locality and why they affect performance
+  - _Interview focus:_ Explain why contiguous arrays beat pointer-chasing linked lists in real hardware (cache lines load ~64 bytes at once + hardware prefetching), and how false sharing slows multi-threaded writes to adjacent fields.
 
 **Done when:** You can explain end to end what happens when you open a website; explain why an index speeds up a query and when it won't; and explain how a single-threaded Node server handles 10,000 concurrent connections.
 

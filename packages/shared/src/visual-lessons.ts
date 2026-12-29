@@ -167,6 +167,7 @@ export const FlowStepSchema = z.object({
   packet: FlowPacketSchema.optional(),
   nodeStates: z.array(FlowNodeStateSchema).default([]),
   metrics: z.array(LessonMetricSchema).default([]),
+  predict: LessonPredictSchema.optional(),
 });
 export type FlowStep = z.infer<typeof FlowStepSchema>;
 
@@ -273,6 +274,7 @@ export const CompareStepSchema = z.object({
   badge: z.string().min(1).optional(),
   left: CompareSideStateSchema,
   right: CompareSideStateSchema,
+  predict: LessonPredictSchema.optional(),
 });
 export type CompareStep = z.infer<typeof CompareStepSchema>;
 

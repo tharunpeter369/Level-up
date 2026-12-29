@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clampStep,
+  computeEdgeLanes,
   computeFlowLayout,
   computePointerOffsets,
   nextStep,
@@ -47,5 +48,19 @@ describe("player-state helpers", () => {
     expect(layout.maxRow).toBe(1);
     expect(layout.width).toBeGreaterThan(600);
     expect(layout.height).toBeGreaterThan(180);
+  });
+
+  it("separates parallel edges sharing the same pair of nodes into distinct lanes", () => {
+    const { lanes, maxGroupSize } = computeEdgeLanes([
+      { id: "e1", from: "a", to: "b" },
+      { id: "e2", from: "b", to: "a" },
+      { id: "e3", from: "a", to: "b" },
+      { id: "solo", from: "b", to: "c" },
+    ]);
+    expect(maxGroupSize).toBe(3);
+    expect(lanes.get("e1")).toBe(-1);
+    expect(lanes.get("e2")).toBe(0);
+    expect(lanes.get("e3")).toBe(1);
+    expect(lanes.get("solo")).toBe(0);
   });
 });

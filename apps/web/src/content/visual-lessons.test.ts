@@ -37,9 +37,66 @@ describe("authored visual lessons and study cards", () => {
     ).toBe("flow");
   });
 
+  it("covers all 27 topics in Module 1 with unique slugs and zero backticks in prose", () => {
+    const mod1Cards = STUDY_CARDS.filter((card) => card.moduleNumber === 1);
+    expect(mod1Cards.length).toBe(27);
+    for (const card of mod1Cards) {
+      expect(card.category?.startsWith("Type:"), `Missing Type: category on ${card.slug}`).toBe(
+        true,
+      );
+      expect(card.guide, `Missing guide on ${card.slug}`).toBeDefined();
+      expect(card.guide?.translations?.ml, `Missing Malayalam on ${card.slug}`).toBeDefined();
+      expect(card.oneLiner.includes("`"), `Backtick in oneLiner on ${card.slug}`).toBe(false);
+    }
+  });
+
   it("covers all 17 Core topics in Module 2.2", () => {
     const mod2Cards = STUDY_CARDS.filter((card) => card.moduleNumber === 2);
     expect(mod2Cards.length).toBe(17);
     expect(getStudyCard(99, "missing")).toBeUndefined();
+  });
+
+  it("keeps SVG labels within safe box widths across all cards", () => {
+    for (const card of STUDY_CARDS) {
+      const visuals = [...(card.visual ? [card.visual] : []), ...(card.extraVisuals ?? [])];
+      for (const visual of visuals) {
+        if (visual.kind === "array") {
+          for (const value of visual.values) {
+            expect(
+              String(value).length,
+              `Array value too long in ${card.slug}: "${String(value)}"`,
+            ).toBeLessThanOrEqual(12);
+          }
+          for (const step of visual.steps) {
+            for (const highlight of step.highlights) {
+              expect(
+                (highlight.tag ?? "").length,
+                `Array tag too long in ${card.slug}: "${highlight.tag ?? ""}"`,
+              ).toBeLessThanOrEqual(14);
+            }
+          }
+        } else if (visual.kind === "flow") {
+          for (const node of visual.nodes) {
+            expect(
+              node.label.length,
+              `Flow node label too long in ${card.slug}: "${node.label}"`,
+            ).toBeLessThanOrEqual(14);
+            expect(
+              (node.sublabel ?? "").length,
+              `Flow node sublabel too long in ${card.slug}: "${node.sublabel ?? ""}"`,
+            ).toBeLessThanOrEqual(18);
+          }
+        } else {
+          for (const step of visual.steps) {
+            for (const side of [step.left, step.right]) {
+              expect(
+                side.title.length,
+                `Compare title too long in ${card.slug}: "${side.title}"`,
+              ).toBeLessThanOrEqual(29);
+            }
+          }
+        }
+      }
+    }
   });
 });
