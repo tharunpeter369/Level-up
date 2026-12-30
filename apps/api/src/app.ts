@@ -6,6 +6,7 @@ import {
 } from "fastify-type-provider-zod";
 import type { DashboardService } from "./modules/dashboard/dashboard.service.ts";
 import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.ts";
+import { registerApiSecretCheck } from "./lib/api-secret.ts";
 import { registerErrorHandling } from "./lib/error-handler.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 import { problemsRoutes } from "./modules/problems/problems.routes.ts";
@@ -21,6 +22,8 @@ export interface AppDependencies {
   logger?: FastifyServerOptions["logger"];
   /** Single-user mode (SU-2): every request acts as this user. Tests can pass another id. */
   currentUserId?: string;
+  /** When set, every route except /health needs it (spec REL-2). Required in production. */
+  apiSecret?: string;
   /** Left out by tests that don't need it; its routes then don't exist. */
   problemsService?: ProblemsService;
   studySessionsService?: StudySessionsService;
@@ -36,6 +39,7 @@ export async function buildApp({
   checkDatabase,
   logger = false,
   currentUserId = SINGLE_USER_ID,
+  apiSecret,
   problemsService,
   studySessionsService,
   syllabusService,
@@ -49,6 +53,7 @@ export async function buildApp({
 
   // Before any routes, so every route plugin inherits it.
   registerErrorHandling(app);
+  if (apiSecret) registerApiSecretCheck(app, apiSecret);
   registerCurrentUser(app, currentUserId);
 
   await app.register(healthRoutes, { checkDatabase });

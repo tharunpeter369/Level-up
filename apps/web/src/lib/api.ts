@@ -1,4 +1,5 @@
 import { ReadinessResponseSchema } from "@skillforge/shared";
+import { API_TIMEOUT_MS, apiAuthHeaders } from "./api-request.ts";
 
 export type ApiStatus =
   | { api: "up"; database: "up" | "down" }
@@ -6,8 +7,6 @@ export type ApiStatus =
   | { api: "unreachable" }
   /** The API answered, but not in the shape our shared schema promises. */
   | { api: "invalid-response" };
-
-const TIMEOUT_MS = 3_000;
 
 /**
  * Asks the API whether it can serve traffic. Never throws: the page should render
@@ -17,12 +16,14 @@ const TIMEOUT_MS = 3_000;
 export async function getApiStatus(
   apiUrl: string,
   fetchFn: typeof fetch = fetch,
+  apiSecret?: string,
 ): Promise<ApiStatus> {
   let body: unknown;
   try {
     const res = await fetchFn(new URL("/health/ready", apiUrl), {
+      headers: apiAuthHeaders(apiSecret),
       cache: "no-store", // live status on every request, never a cached copy
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
     body = await res.json(); // 200 and 503 both carry a readiness body
   } catch (error) {

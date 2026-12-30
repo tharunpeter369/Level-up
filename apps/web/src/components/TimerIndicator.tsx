@@ -28,8 +28,15 @@ function useNowInSeconds(): number | null {
 }
 
 /** Always visible, so a forgotten timer gets noticed (spec STUDY-2). Clicking opens /sessions. */
-export function TimerIndicator({ session }: { session: RunningSession | null }) {
-  if (!session) return <p className={styles.idle}>No timer running</p>;
+export function TimerIndicator({
+  session,
+  idleText = "No timer running",
+}: {
+  session: RunningSession | null;
+  /** Shown without a session. Say so when we don't know yet, or couldn't find out. */
+  idleText?: string;
+}) {
+  if (!session) return <p className={styles.idle}>{idleText}</p>;
   return <RunningTimer session={session} />;
 }
 

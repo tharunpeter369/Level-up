@@ -6,6 +6,7 @@ import { AppError } from "./errors.ts";
 /** Status codes Fastify itself uses for client errors, mapped to our codes. */
 const CLIENT_ERROR_CODES: Partial<Record<number, ErrorCode>> = {
   400: "BAD_REQUEST",
+  401: "UNAUTHORIZED",
   403: "FORBIDDEN",
   404: "NOT_FOUND",
   409: "CONFLICT",

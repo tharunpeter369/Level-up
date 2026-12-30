@@ -21,6 +21,7 @@ These are set up in Phase 0. Run from the repo root.
 - `pnpm test` unit tests (no Docker) · `pnpm test:int` integration tests (needs Docker) · `pnpm --filter @skillforge/api test` one package
 - `pnpm lint` · `pnpm typecheck` · `pnpm format`
 - `pnpm db:generate` create a migration from schema changes · `pnpm db:migrate` apply migrations
+- `pnpm db:backup` save a copy of a database to `backups/` (needs Docker)
 - `pnpm db:up` / `pnpm db:down` start / stop Postgres (host port 5433) and Redis (host port 6380) · `pnpm db:reset` wipes their data
 
 ## Layout
@@ -31,7 +32,8 @@ apps/api           Fastify API                            → map: apps/api/CLAU
 packages/shared    Zod schemas + types for web and api    → map: packages/shared/CLAUDE.md
 packages/syllabus  Syllabus Markdown parser               → map: packages/syllabus/CLAUDE.md
 compose.yaml       local Postgres + Redis (Docker Compose)
-infra/             Postgres init script, (later) Dockerfiles
+infra/             Postgres init script, database backup script
+render.yaml        production API on Render (web: apps/web/vercel.json); guide: docs/deployment.md
 docs/              plan, architecture, specs, ADRs, journal, learn/
 .claude/skills/    /git-commit, /review-changes
 .claude/hooks/     hook scripts (guards + auto-format), wired in .claude/settings.json; tests: lib.test.mjs
@@ -92,6 +94,7 @@ The author is a full-stack developer (knows React, Node, MongoDB) but is new to 
 
 - Plan and roadmap: `docs/skillforge-project-plan.md`
 - Architecture: `docs/architecture.md` · Data model and API: `docs/data-model.md`
+- Deployment: `docs/deployment.md`
 - Conventions: `docs/conventions.md` · Definition of Done: `docs/definition-of-done.md`
 - Feature specs: `docs/specs/` · Decisions: `docs/adr/` · Build journal: `docs/journal.md`
 - Learning guides (project overview + one per technology): `docs/learn/`

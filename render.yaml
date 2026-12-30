@@ -1,0 +1,48 @@
+# Render Blueprint: the API in production (free plan). Guide: docs/deployment.md
+services:
+  - type: web
+    name: skillforge-api
+    runtime: node
+    plan: free
+    region: singapore # keep the same region as Neon and Vercel
+    branch: main
+    autoDeployTrigger: checksPass # only after CI is green
+    # Free services have no pre-deploy step, so migrations and the syllabus import end the build.
+    # If one fails, the deploy stops and the old version keeps running.
+    # --ignore-scripts: our "prepare" script installs git hooks, which a server doesn't need.
+    buildCommand: >-
+      pnpm install --frozen-lockfile --prod --ignore-scripts --filter "@skillforge/api..."
+      && node apps/api/src/db/run-migrations.ts
+      && node apps/api/src/db/run-seed.ts
+    startCommand: node apps/api/src/server.ts
+    # Not /health/ready: that asks the database, and would keep Neon awake all month.
+    healthCheckPath: /health
+    # Lesson and website changes don't need a new API.
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/shared/**
+        - packages/syllabus/**
+        - docs/top-1-percent-swe-syllabus.md
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .nvmrc
+        - render.yaml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0 # accept connections from outside this machine
+      - key: PORT
+        value: 10000 # where Render looks
+      - key: API_PORT
+        value: 10000 # where our API listens
+      - key: API_SECRET
+        generateValue: true # copy it to Vercel afterwards
+      - key: DATABASE_URL
+        sync: false # Render asks for it
+      - key: DEFAULT_USER_NAME
+        sync: false
+      - key: DEFAULT_USER_TIMEZONE
+        value: Asia/Kolkata

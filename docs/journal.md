@@ -196,3 +196,12 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Numbers that came from a `sleep()` in our own code were shown like measurements. Fixed, and the checklist has a new rule: say what was measured, what was simulated and what is only typical.
 - Glossary: added 22 words and corrected eight entries.
 - Pending: author's Malayalam read-through. "Predict first" questions are still English in Malayalam mode.
+
+## 2026-12-30 — Release 1 prepared: going live for free
+
+- Plan: Vercel (web), Render (API), Neon (Postgres), for the author only. Spec `docs/specs/release-1.md`, steps `docs/deployment.md`.
+- Two locks: a password on the whole website and a secret on every API route except `/health`. Both stay closed in production when the setting is missing.
+- Rehearsed on a clean copy with a throwaway Postgres 18: the same build commands, 13 requests with and without the password or secret, and a backup that was restored.
+- **What the rehearsal found:** `pnpm install` fails where there is no `.git` folder, because our `prepare` script installs git hooks. Servers now use `--ignore-scripts`.
+- Fixed for sleeping hosts: the website gave up after 10 s (now 90 s), and the sidebar said "No timer running" when it could not ask.
+- Not tested yet: the real hosts.

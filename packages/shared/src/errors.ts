@@ -4,6 +4,7 @@ import { z } from "zod";
 export const ErrorCodeSchema = z.enum([
   "VALIDATION_ERROR", // input failed a schema or a business rule (400)
   "BAD_REQUEST", // malformed request, e.g. invalid JSON (400)
+  "UNAUTHORIZED", // the caller didn't prove who they are (401)
   "FORBIDDEN", // not allowed (403)
   "NOT_FOUND", // route or resource doesn't exist (404)
   "CONFLICT", // clashes with current state, e.g. a timer is already running (409)

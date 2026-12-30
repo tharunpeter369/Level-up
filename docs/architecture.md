@@ -72,4 +72,4 @@ Turborepo is optional; add it only when builds get slow.
 ## Hosting
 
 - **Dev:** Docker Compose for Postgres and Redis; Ollama for local AI.
-- **Prod (Phase 9):** Vercel (web); Render / Fly.io / Railway (api + worker); Neon or Supabase (Postgres); Upstash (Redis). Check current free-tier limits before choosing.
+- **Prod (since Release 1):** Vercel (web), Render (api), Neon (Postgres), all free plans. Redis (Upstash) and the worker are added when a phase needs them. Setup and releases: `docs/deployment.md`.

@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <NavLinks />
         <div className={styles.timer}>
-          <Suspense fallback={<TimerIndicator session={null} />}>
+          <Suspense fallback={<TimerIndicator session={null} idleText="Checking the timer…" />}>
             <ActiveTimer />
           </Suspense>
         </div>

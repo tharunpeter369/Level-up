@@ -4,6 +4,7 @@ dist/
 coverage/
 .turbo/
 .env
+backups/
 .env.*
 !.env.example
 .DS_Store

@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "prepare": "lefthook install",
@@ -19,6 +19,7 @@
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:reset": "docker compose down --volumes && docker compose up -d --wait",
+    "db:backup": "bash infra/backup-db.sh",
     "db:generate": "pnpm --filter @skillforge/api db:generate",
     "db:migrate": "pnpm --filter @skillforge/api db:migrate",
     "db:seed": "pnpm --filter @skillforge/api db:seed",
