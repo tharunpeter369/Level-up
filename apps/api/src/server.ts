@@ -30,6 +30,7 @@ const { db, pool } = createDb(config.DATABASE_URL, {
 const app = await buildApp({
   checkDatabase: () => pingDatabase(db),
   logger,
+  apiSecret: config.API_SECRET,
   problemsService: createProblemsService(createProblemsRepository(db), () => new Date()),
   studySessionsService: createStudySessionsService(
     createStudySessionsRepository(db),

@@ -5,6 +5,10 @@ import { z } from "zod";
 const ConfigSchema = z.object({
   /** Where the Next.js server reaches the Fastify API (server-to-server). */
   API_URL: z.url().default("http://127.0.0.1:3001"),
+  /** The same value as in the API; sent with every request to it (spec REL-2). */
+  API_SECRET: z.string().min(32).optional(),
+  /** Password for the whole site (spec REL-1). Without it, production stays closed. */
+  SITE_PASSWORD: z.string().min(16).optional(),
 });
 
 export type WebConfig = z.infer<typeof ConfigSchema>;

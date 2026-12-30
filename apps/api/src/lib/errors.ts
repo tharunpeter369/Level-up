@@ -30,6 +30,13 @@ export class ValidationError extends AppError {
   }
 }
 
+/** The caller didn't prove who they are. */
+export class UnauthorizedError extends AppError {
+  constructor(message = "Not authorized") {
+    super("UNAUTHORIZED", 401, message);
+  }
+}
+
 export class ForbiddenError extends AppError {
   constructor(message = "You don't have access to this resource") {
     super("FORBIDDEN", 403, message);

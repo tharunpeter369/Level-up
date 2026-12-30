@@ -24,6 +24,14 @@ describe("loadConfig", () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
   });
 
+  it("requires a long API_SECRET in production, but not in development", () => {
+    const production = { DATABASE_URL: "postgres://localhost/db", NODE_ENV: "production" };
+
+    expect(() => loadConfig(production)).toThrow(/API_SECRET/);
+    expect(() => loadConfig({ ...production, API_SECRET: "short" })).toThrow(/API_SECRET/);
+    expect(loadConfig({ ...production, API_SECRET: "x".repeat(32) }).NODE_ENV).toBe("production");
+  });
+
   it("rejects an invalid port", () => {
     expect(() =>
       loadConfig({ DATABASE_URL: "postgres://localhost/db", API_PORT: "99999" }),

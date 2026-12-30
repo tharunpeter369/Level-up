@@ -21,6 +21,15 @@ describe("callApi", () => {
     expect(calls[0]?.init).toMatchObject({ method: "POST", body: '{"a":1}' });
   });
 
+  it("sends the API secret when there is one", async () => {
+    const { calls, options } = setup(() => Response.json({ id: "1" }));
+    await callApi(Schema, "/x", { method: "POST", body: {} }, { ...options, apiSecret: "s3cret" });
+    expect(calls[0]?.init?.headers).toEqual({
+      authorization: "Bearer s3cret",
+      "content-type": "application/json",
+    });
+  });
+
   it("leaves empty query values out of the URL", async () => {
     const { calls, options } = setup(() => Response.json({ id: "1" }));
     await callApi(Schema, "/x", { query: { a: "b c", empty: "", missing: undefined } }, options);

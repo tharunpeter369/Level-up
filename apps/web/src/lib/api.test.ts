@@ -37,6 +37,18 @@ describe("getApiStatus", () => {
     expect(requested).toBe("http://api.test/health/ready");
   });
 
+  it("sends the API secret when there is one", async () => {
+    let headers: HeadersInit | undefined;
+    const fetchFn: typeof fetch = (_input, init) => {
+      headers = init?.headers;
+      return Promise.resolve(Response.json({ status: "ready", checks: { database: "up" } }));
+    };
+
+    await getApiStatus(API_URL, fetchFn, "s3cret");
+
+    expect(headers).toEqual({ authorization: "Bearer s3cret" });
+  });
+
   it("reports unreachable when the request fails", async () => {
     const fetchFn: typeof fetch = () => Promise.reject(new TypeError("fetch failed"));
 

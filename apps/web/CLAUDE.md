@@ -12,12 +12,16 @@ Next.js 16 (App Router, Turbopack) + React 19. Package name `@skillforge/web`. G
 ## File map
 
 ```
+vercel.json           production install command and region
 next.config.ts        loads the ROOT .env (process.loadEnvFile), transpilePackages: ["@skillforge/shared"]
 src/
-  config.ts           server-only env, Zod-validated (API_URL, default http://127.0.0.1:3001)
+  config.ts           server-only env, Zod-validated (API_URL, default http://127.0.0.1:3001; API_SECRET; SITE_PASSWORD)
+  proxy.ts            runs before every request: the site password (REL-1). No matcher, so nothing skips it
   lib/                pure functions, each with a test next to it
     api.ts            getApiStatus(apiUrl, fetchFn): GET /health/ready, validated with the shared schema; never throws
     api-client.ts     callApi(schema, path, options): every other API call; returns { ok, data } or { ok, error }, doesn't throw
+    api-request.ts    timeout and secret header shared by api.ts and api-client.ts
+    site-password.ts  checkSiteAccess(): allowed / password-needed / not-configured (closed in production)
     page-data.ts      dataOrErrorPage(result): the data, or the 404 page (404, or 400 for a wrong address), or the error page
     problem-prefill.ts  fills in a known problem's details; remembers which values it filled in, so typed ones are never replaced
     problem-text.ts   difficulty labels, short pattern names, dates, API errors by form field

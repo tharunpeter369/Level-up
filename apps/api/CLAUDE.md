@@ -20,6 +20,7 @@ src/
     errors.ts        AppError + NotFoundError, ValidationError (with details), ConflictError, ForbiddenError: services throw these
     error-handler.ts registerErrorHandling(app): every error → { error: { code, message, details? } }; unknown → logged + generic 500
     error-handler.test.ts  one test per error path (test-only routes added before inject)
+    api-secret.ts    registerApiSecretCheck(app, secret): 401 on every route except /health without API_SECRET (REL-2; required in production)
     calendar-day.ts  the calendar day (YYYY-MM-DD) in the user's time zone; test next to it
     timezone-time.ts UTC ↔ local date/time & Monday-start week helpers (pure Intl); test next to it
   db/
@@ -84,4 +85,5 @@ drizzle.config.ts    drizzle-kit config (generate only)
 - `registerErrorHandling(app)` must run before any route plugin is registered (plugins inherit the handler that exists when they register).
 - **Every user-owned query filters by `request.userId`** (SU-3). Never take a user id from the request body or params.
 - Postgres constraint violations surface as `DrizzleQueryError` with the SQLSTATE on `.cause.code` (23505 unique, 23503 foreign key, 23514 check). Repositories should translate the expected ones into `ConflictError`/`ValidationError`.
+- Production: use Neon's direct URL, not the `-pooler` one (`createDb` sets `statement_timeout` when it connects). Nothing may call the database on a schedule, or Neon never sleeps.
 - Not built yet: auth/sessions (Phase 2; replaces `registerCurrentUser`).

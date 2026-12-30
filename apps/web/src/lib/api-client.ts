@@ -2,6 +2,7 @@
 import { ErrorResponseSchema, type ErrorDetail } from "@skillforge/shared";
 import type { z } from "zod";
 import { loadConfig } from "../config.ts";
+import { API_TIMEOUT_MS, apiAuthHeaders } from "./api-request.ts";
 
 export interface ApiFailure {
   /** 0 when the API gave no usable answer. */
@@ -19,8 +20,6 @@ export interface ApiRequest {
   query?: Record<string, string | undefined>;
 }
 
-const TIMEOUT_MS = 10_000;
-
 function failure(status: number, message: string, details: ErrorDetail[] = []) {
   return { ok: false as const, error: { status, message, details } };
 }
@@ -32,8 +31,9 @@ export async function callApi<T>(
   { method = "GET", body, query = {} }: ApiRequest = {},
   {
     apiUrl = loadConfig().API_URL,
+    apiSecret = loadConfig().API_SECRET,
     fetchFn = fetch,
-  }: { apiUrl?: string; fetchFn?: typeof fetch } = {},
+  }: { apiUrl?: string; apiSecret?: string; fetchFn?: typeof fetch } = {},
 ): Promise<ApiResult<T>> {
   const url = new URL(path, apiUrl);
   for (const [key, value] of Object.entries(query)) {
@@ -46,10 +46,12 @@ export async function callApi<T>(
     res = await fetchFn(url, {
       method,
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      ...(body === undefined
-        ? {}
-        : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      headers: {
+        ...apiAuthHeaders(apiSecret),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await res.text();
     json = text === "" ? undefined : JSON.parse(text);
