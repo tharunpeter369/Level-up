@@ -14,6 +14,15 @@ A task is done only when every applicable box is checked. Claude Code should run
 - [ ] Claude Code hooks never bypassed; a needed rule change goes through `.claude/hooks/lib.mjs` + tests
 - [ ] Codebase map (`<package>/CLAUDE.md`) updated if key files were added, moved or removed, or behavior changed
 
+### Review loop (before handing over)
+
+1. **Review** the whole change with the steps of `/review-changes`. For lessons and other big changes, a second reviewer who did not write it (a fresh agent) checks the facts too.
+2. **Fix** every 🔴 must-fix and 🟡 should-fix item, and the 🔵 nice-to-have items that are small and safe. List what was left out and why.
+3. **Check again:** run the checks above, and review the fixes themselves. Stop when no 🔴 or 🟡 item is left. After 5 rounds, or 2 rounds without progress, stop and ask the author.
+4. **Hand over:** say what was found, what was fixed, and what was not checked. The author makes the commit.
+
+When the author runs `/review-changes` themselves, it stays read-only: it reports and changes nothing.
+
 ## When it applies
 
 - [ ] **Business logic** (XP, streaks, mastery, scheduling, parser, rate limiter): unit tests cover the normal cases and every edge case listed in the spec
