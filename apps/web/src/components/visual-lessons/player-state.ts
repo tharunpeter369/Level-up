@@ -24,6 +24,45 @@ export function nextStepForAutoplay(
   return { step: index + 1, playing: index + 1 < last };
 }
 
+/**
+ * Moves the story clock one tick. A scene listed in `holdSteps` asks a question that is still
+ * unanswered, so the clock stops just before that scene ends instead of revealing the answer.
+ */
+export function advanceStory(
+  elapsedMs: number,
+  tickMs: number,
+  durations: readonly number[],
+  holdSteps: ReadonlySet<number>,
+): { elapsedMs: number; playing: boolean } {
+  const next = elapsedMs + tickMs;
+  let sceneEnd = 0;
+  for (const [index, duration] of durations.entries()) {
+    sceneEnd += duration;
+    if (elapsedMs < sceneEnd) {
+      if (next >= sceneEnd && holdSteps.has(index)) {
+        return { elapsedMs: sceneEnd - 1, playing: false };
+      }
+      break;
+    }
+  }
+  const total = durations.reduce((sum, duration) => sum + duration, 0);
+  return next >= total ? { elapsedMs: total, playing: false } : { elapsedMs: next, playing: true };
+}
+
+/**
+ * What a key press does in the story player. Space on a focused button is left alone, because
+ * the browser uses it to press that button (Next, an answer, a chapter).
+ */
+export function storyKeyAction(
+  key: string,
+  onButton: boolean,
+): "back" | "forward" | "toggle" | null {
+  if (key === "ArrowLeft") return "back";
+  if (key === "ArrowRight") return "forward";
+  if (key === " " && !onButton) return "toggle";
+  return null;
+}
+
 export function computePointerOffsets<T extends { index: number }>(
   pointers: readonly T[],
 ): { pointer: T; stackOrder: number }[] {

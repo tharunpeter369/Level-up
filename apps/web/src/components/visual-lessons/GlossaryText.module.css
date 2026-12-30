@@ -3,6 +3,10 @@
   display: inline;
 }
 
+.noBreak {
+  white-space: nowrap;
+}
+
 .termBtn {
   display: inline;
   padding: 0;
@@ -10,8 +14,8 @@
   border-bottom: 1.5px dotted var(--primary);
   background: transparent;
   color: inherit;
+  /* Same weight as the text around it: the dotted line is enough, and bold words cause clutter. */
   font: inherit;
-  font-weight: 600;
   cursor: help;
   text-decoration: none;
   border-radius: 2px;

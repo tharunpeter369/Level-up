@@ -1,17 +1,37 @@
 "use client";
 
 import type { StudyCard } from "@skillforge/shared";
+import Link from "next/link";
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { SHARED_GLOSSARY } from "../../content/glossary.ts";
 import { GlossaryText, type InlineGlossaryEntry } from "./GlossaryText.tsx";
+import {
+  LessonBullets,
+  LessonCode,
+  LessonProse,
+  LessonRealWorkView,
+  LessonSectionView,
+  LessonTableView,
+} from "./LessonProse.tsx";
 import styles from "./TopicStudyCard.module.css";
 import { VisualLessonPlayer } from "./VisualLessonPlayer.tsx";
+
+export interface PrerequisiteLink {
+  href: string;
+  label: string;
+}
 
 type TabId = "learn" | "practice" | "interview";
 
 const TAB_ORDER: readonly TabId[] = ["learn", "practice", "interview"];
 
-export function TopicStudyCard({ card }: { card: StudyCard }) {
+export function TopicStudyCard({
+  card,
+  prerequisiteLinks = [],
+}: {
+  card: StudyCard;
+  prerequisiteLinks?: readonly PrerequisiteLink[];
+}) {
   const baseId = useId().replace(/:/g, "");
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const [paperMode, setPaperMode] = useState(false);
@@ -28,6 +48,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
   const whatIsIt = useMl ? ml.whatIsIt : card.guide?.whatIsIt;
   const whyItMatters = useMl ? ml.whyItMatters : card.guide?.whyItMatters;
   const analogy = useMl ? ml.analogy : card.analogy;
+  const analogyTable = (useMl ? ml.analogyTable : undefined) ?? card.guide?.analogyTable;
+  const sections = (useMl ? ml.sections : undefined) ?? card.guide?.sections;
+  const realWork = (useMl ? ml.realWork : undefined) ?? card.guide?.realWork;
   const realWorldUse = (useMl ? ml.realWorldUse : undefined) ?? card.guide?.realWorldUse;
   const thinkFirst = (useMl ? ml.thinkFirst : undefined) ?? card.guide?.thinkFirst;
   const howItWorks = useMl ? ml.howItWorks : card.guide?.howItWorks;
@@ -166,12 +189,29 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
       </div>
 
       <p className={styles.oneLiner} lang={useMl ? "ml" : undefined}>
-        {oneLiner}
+        <GlossaryText text={oneLiner} entries={glossaryEntries} />
       </p>
+
+      {prerequisiteLinks.length > 0 ? (
+        <div
+          className={styles.prereqRow}
+          aria-label={useMl ? "ആദ്യം പഠിക്കേണ്ട പാഠങ്ങൾ" : "Prerequisite lessons"}
+        >
+          <span className={styles.prereqLabel} lang={useMl ? "ml" : undefined}>
+            {useMl ? "ഇത് പുതിയതാണോ? ആദ്യം പഠിക്കുക:" : "New to this? Read first:"}
+          </span>
+          {prerequisiteLinks.map((link) => (
+            <Link key={link.href} href={link.href} className={styles.prereqLink} lang="en">
+              {link.label} →
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       {useMl ? (
         <p className={styles.langNote}>
-          കോഡും ഡയഗ്രാം ലേബലുകളും ഇംഗ്ലീഷിൽ തന്നെയായിരിക്കും (Code &amp; diagram labels stay in English).
+          പാഠങ്ങളുടെ പേരുകൾ, കോഡ്, ഡയഗ്രാം ലേബലുകൾ എന്നിവ ഇംഗ്ലീഷിൽ തന്നെയായിരിക്കും (Topic titles, code &amp;
+          diagram labels stay in English).
         </p>
       ) : null}
 
@@ -241,17 +281,13 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                   <h3 className={styles.subHeading}>
                     {useMl ? "ആദ്യം മുതൽ · ഇതെന്താണ്?" : "Start from zero · What is it?"}
                   </h3>
-                  <p className={styles.bodyText}>
-                    <GlossaryText text={whatIsIt ?? ""} entries={glossaryEntries} />
-                  </p>
+                  <LessonProse text={whatIsIt ?? ""} entries={glossaryEntries} />
                 </div>
                 <div className={styles.guideBlock}>
                   <h3 className={styles.subHeading}>
                     {useMl ? "ഇത് എന്തിന് വേണം?" : "Why do we need it?"}
                   </h3>
-                  <p className={styles.bodyText}>
-                    <GlossaryText text={whyItMatters ?? ""} entries={glossaryEntries} />
-                  </p>
+                  <LessonProse text={whyItMatters ?? ""} entries={glossaryEntries} />
                 </div>
               </div>
 
@@ -259,8 +295,23 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                 <h3 className={styles.subHeading}>
                   {useMl ? "ദൈനംദിന ഉദാഹരണം" : "Everyday picture"}
                 </h3>
-                <p className={styles.bodyText}>{analogy}</p>
+                <LessonProse text={analogy} entries={glossaryEntries} wide />
+                {analogyTable ? (
+                  <LessonTableView
+                    table={analogyTable}
+                    label={useMl ? "ദൈനംദിന ഉദാഹരണം" : "Everyday picture"}
+                    entries={glossaryEntries}
+                  />
+                ) : null}
               </div>
+
+              {sections?.map((section) => (
+                <LessonSectionView
+                  key={section.heading}
+                  section={section}
+                  entries={glossaryEntries}
+                />
+              ))}
 
               {howItWorks ? (
                 <div
@@ -299,6 +350,14 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                     </div>
                   ) : null}
                 </div>
+              ) : null}
+
+              {realWork ? (
+                <LessonRealWorkView
+                  items={realWork}
+                  entries={glossaryEntries}
+                  lang={useMl ? "ml" : "en"}
+                />
               ) : null}
             </div>
 
@@ -531,17 +590,7 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
               </details>
             ) : null}
 
-            {card.guide?.codeExample ? (
-              <div className={styles.codeBlock} lang="en">
-                <div className={styles.codeHeader}>
-                  <span className={styles.codeTitle}>{card.guide.codeExample.title}</span>
-                  <span className={styles.codeLang}>{card.guide.codeExample.language}</span>
-                </div>
-                <pre className={styles.codePre}>
-                  <code>{card.guide.codeExample.code}</code>
-                </pre>
-              </div>
-            ) : null}
+            {card.guide?.codeExample ? <LessonCode example={card.guide.codeExample} /> : null}
 
             <div className={styles.tabNextRow}>
               <button
@@ -599,17 +648,19 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
               <div className={styles.fact}>
                 <dt>{useMl ? "എപ്പോൾ ഉപയോഗിക്കാം" : "When to use"}</dt>
                 <dd>
-                  <GlossaryText text={whenToUse} entries={glossaryEntries} />
+                  <LessonProse text={whenToUse} entries={glossaryEntries} />
                 </dd>
               </div>
               <div className={styles.fact}>
                 <dt>{useMl ? "സമയം / മെമ്മറി ചെലവ്" : "Cost / Complexity"}</dt>
-                <dd>{complexityOrCost}</dd>
+                <dd>
+                  <LessonProse text={complexityOrCost} entries={glossaryEntries} />
+                </dd>
               </div>
               <div className={styles.fact} data-tone="warn">
                 <dt>{useMl ? "സൂക്ഷിക്കേണ്ടത് (സാധാരണ തെറ്റ്)" : "Watch out (common trap)"}</dt>
                 <dd>
-                  <GlossaryText text={commonTrap} entries={glossaryEntries} />
+                  <LessonProse text={commonTrap} entries={glossaryEntries} />
                 </dd>
               </div>
             </dl>
@@ -619,9 +670,7 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                 <h3 className={styles.subHeading}>
                   {useMl ? "യഥാർത്ഥ ആപ്പുകളിൽ ഉപയോഗം" : "Where real apps use this"}
                 </h3>
-                <p className={styles.bodyText}>
-                  <GlossaryText text={realWorldUse} entries={glossaryEntries} />
-                </p>
+                <LessonProse text={realWorldUse} entries={glossaryEntries} wide />
               </div>
             ) : null}
 
@@ -632,13 +681,7 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                     ? "ശ്രദ്ധിക്കേണ്ട Edge cases (ഇവ വിട്ടുപോകരുത്)"
                     : "Edge cases to check (don't miss these)"}
                 </h3>
-                <ul className={styles.bulletList}>
-                  {edgeCases.map((item, index) => (
-                    <li key={`${String(index)}-${item}`}>
-                      <GlossaryText text={item} entries={glossaryEntries} />
-                    </li>
-                  ))}
-                </ul>
+                <LessonBullets items={edgeCases} entries={glossaryEntries} />
               </div>
             ) : null}
 
@@ -646,16 +689,10 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
               <details className={styles.moreVisuals}>
                 <summary className={styles.moreVisualsSummary}>
                   {useMl
-                    ? `ആഴത്തിലുള്ള OS ഇന്റർവ്യൂ ട്രാപ്പുകൾ (${String(seniorEdgeCases.length)} അധികം)`
-                    : `Senior / deeper OS traps (${String(seniorEdgeCases.length)} optional deep dive)`}
+                    ? `കൂടുതൽ ആഴത്തിലുള്ള കെണികൾ (${String(seniorEdgeCases.length)} അധികം)`
+                    : `Deeper traps for senior interviews (${String(seniorEdgeCases.length)}, optional)`}
                 </summary>
-                <ul className={styles.bulletList}>
-                  {seniorEdgeCases.map((item, index) => (
-                    <li key={`sr-${String(index)}-${item}`}>
-                      <GlossaryText text={item} entries={glossaryEntries} />
-                    </li>
-                  ))}
-                </ul>
+                <LessonBullets items={seniorEdgeCases} entries={glossaryEntries} />
               </details>
             ) : null}
 
@@ -675,9 +712,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                   {interview.qa.map((item) => (
                     <details key={item.question} className={styles.qaItem}>
                       <summary className={styles.qaQuestion}>{item.question}</summary>
-                      <p className={styles.qaAnswer}>
-                        <GlossaryText text={item.sampleAnswer} entries={glossaryEntries} />
-                      </p>
+                      <div className={styles.qaAnswer}>
+                        <LessonProse text={item.sampleAnswer} entries={glossaryEntries} wide />
+                      </div>
                     </details>
                   ))}
                 </div>

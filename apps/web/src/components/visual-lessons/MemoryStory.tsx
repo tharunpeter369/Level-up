@@ -1,211 +1,80 @@
 import type { StorySceneId } from "@skillforge/shared";
+import { Arrow, Box, Label } from "./story-parts.tsx";
 import styles from "./StoryPlayer.module.css";
 
-export type MemoryStorySceneId = Extract<
-  StorySceneId,
-  | "memory-stack-heap-intro"
-  | "memory-virtual-map"
-  | "memory-gc-sweep"
-  | "memory-overflow-vs-leak"
-  | "memory-real-app"
->;
-
-function LockBadge({ x, y }: { x: number; y: number }) {
-  return (
-    <g transform={`translate(${String(x)}, ${String(y)})`} aria-hidden="true">
-      <rect x="0" y="0" width="24" height="20" rx="10" className={styles.pillBgPrimary} />
-      <path
-        d="M8 10V7.8a4 4 0 0 1 8 0V10"
-        fill="none"
-        stroke="var(--on-primary-soft)"
-        strokeWidth="1.7"
-      />
-      <rect x="6.5" y="9.5" width="11" height="7" rx="2" className={styles.workerBody} />
-    </g>
-  );
-}
+export type MemoryStorySceneId = Extract<StorySceneId, `memory-${string}`>;
 
 function StackHeapIntroScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="22" textAnchor="middle" className={styles.labelSmall}>
-        Inside 1 Process room: Stack holds quick sticky notes, Heap holds flexible lockers
-      </text>
+      <Label x={360} y={22} look="strong" text="Both are parts of RAM, inside one process" />
+      <Box x={16} y={62} w={186} h={136} tone="card" title="Your code" top />
+      <Label x={30} y={114} look="mono" align="start" text="const age = 25;" />
+      <Label x={30} y={144} look="mono" align="start" text="const user =" />
+      <Label x={42} y={162} look="mono" align="start" text='{ name: "Asha" };' />
 
-      {/* Outer Process Room */}
-      <rect x="38" y="34" width="644" height="206" rx="18" className={styles.room} />
-      <LockBadge x={56} y={46} />
-      <text x="88" y="61" className={styles.labelStrong}>
-        PROCESS MEMORY (Private room)
-      </text>
-      <text x="664" y="61" textAnchor="end" className={styles.labelMono}>
-        pointer links Stack → Heap
-      </text>
-
-      {/* Left: Stack sticky-note pad */}
-      <rect x="62" y="76" width="236" height="148" rx="12" className={styles.roomOk} />
-      <text x="180" y="96" textAnchor="middle" className={styles.labelOk}>
-        STACK · Sticky-note pad (LIFO)
-      </text>
-      <text x="180" y="111" textAnchor="middle" className={styles.labelSmall}>
-        push on call · pop on return
-      </text>
-
-      {/* Bottom fixed frame */}
-      <rect x="86" y="182" width="188" height="28" rx="6" className={styles.stackCard} />
-      <text x="180" y="200" textAnchor="middle" className={styles.labelMono}>
-        main(): port = 3000
-      </text>
-
-      {/* Middle frame */}
-      <g className={styles.notePush}>
-        <rect x="86" y="150" width="188" height="28" rx="6" className={styles.pillBgPrimary} />
-        <text x="180" y="168" textAnchor="middle" className={styles.labelPrimary}>
-          loadUser(): ptr → #12
-        </text>
-      </g>
-
-      {/* Top frame */}
-      <g className={styles.notePushDelay}>
-        <rect x="86" y="118" width="188" height="28" rx="6" className={styles.pillBgOk} />
-        <text x="180" y="136" textAnchor="middle" className={styles.labelOk}>
-          add(): sum = 42 (pop!)
-        </text>
-      </g>
-
-      {/* Pointer arrow from Stack frame to Heap locker */}
-      <path d="M 274 164 C 330 164, 344 134, 404 134" className={styles.wireDashed} />
-      <polygon points="404,134 395,129 395,139" fill="var(--primary)" />
-      <text x="342" y="128" textAnchor="middle" className={styles.labelMono}>
-        key ptr
-      </text>
-
-      {/* Right: Heap flexible warehouse lockers */}
-      <rect x="382" y="76" width="276" height="148" rx="12" className={styles.heapTable} />
-      <text x="520" y="96" textAnchor="middle" className={styles.labelPrimary}>
-        HEAP · Warehouse lockers
-      </text>
-      <text x="520" y="111" textAnchor="middle" className={styles.labelSmall}>
-        any size · lives after return
-      </text>
-
+      <Box
+        x={226}
+        y={40}
+        w={202}
+        h={204}
+        tone="ok"
+        title="Stack"
+        lines={["this thread's notes"]}
+        top
+      />
       <g className={styles.cardPop1}>
-        <rect x="404" y="122" width="132" height="36" rx="8" className={styles.roomMuted} />
-        <text x="470" y="138" textAnchor="middle" className={styles.labelMono}>
-          #12 &#123; name: &quot;Asha&quot; &#125;
-        </text>
-        <text x="470" y="152" textAnchor="middle" className={styles.labelSmall}>
-          user object
-        </text>
+        <Box x={242} y={98} w={170} h={46} tone="card" lines={["age = 25"]} mono />
       </g>
-
       <g className={styles.cardPop2}>
-        <rect x="546" y="122" width="92" height="36" rx="8" className={styles.roomMuted} />
-        <text x="592" y="138" textAnchor="middle" className={styles.labelMono}>
-          #47 [items]
-        </text>
-        <text x="592" y="152" textAnchor="middle" className={styles.labelSmall}>
-          grows anytime
-        </text>
+        <Box x={242} y={158} w={170} h={46} tone="card" lines={["user = go to #12"]} mono />
       </g>
 
+      <Box
+        x={496}
+        y={40}
+        w={208}
+        h={204}
+        tone="heap"
+        title="Heap"
+        lines={["shared counter of the process"]}
+        top
+      />
       <g className={styles.cardPop3}>
-        <rect x="404" y="168" width="234" height="40" rx="8" className={styles.stackCard} />
-        <text x="521" y="185" textAnchor="middle" className={styles.labelMono}>
-          #88 cached JSON buffer (12 MB)
-        </text>
-        <text x="521" y="200" textAnchor="middle" className={styles.labelSmall}>
-          Shared by threads · cleaned by GC
-        </text>
+        <Box x={514} y={150} w={172} h={62} title="#12" lines={['{ name: "Asha" }']} mono />
+        <Arrow from={[414, 181]} to={[512, 181]} />
       </g>
+      <Label x={462} y={170} text="address" />
     </g>
   );
 }
 
-function VirtualMapScene() {
+function FunctionReturnsScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="22" textAnchor="middle" className={styles.labelSmall}>
-        Fake neat locker numbers (0..100) keep Process A and Process B completely isolated
-      </text>
-
-      {/* Left: Virtual Process A & B */}
-      <g className={styles.slideInLeft}>
-        <rect x="30" y="42" width="186" height="86" rx="12" className={styles.room} />
-        <text x="123" y="64" textAnchor="middle" className={styles.labelStrong}>
-          Process A (Virtual)
-        </text>
-        <rect x="46" y="76" width="154" height="36" rx="8" className={styles.pillBgPrimary} />
-        <text x="123" y="92" textAnchor="middle" className={styles.labelMono}>
-          Addr 0 .. 42 .. 100
-        </text>
-        <text x="123" y="106" textAnchor="middle" className={styles.labelSmall}>
-          thinks RAM is all its own
-        </text>
+      <Box x={40} y={48} w={260} h={196} tone="ok" title="Stack" top />
+      <Box x={60} y={186} w={220} h={42} tone="card" title="main()" />
+      <Box x={420} y={48} w={260} h={196} tone="heap" title="Heap" top />
+      <Box x={450} y={112} w={200} h={64} title="#12" lines={['{ name: "Asha" }']} mono />
+      <g className={styles.turnA}>
+        <Label x={360} y={26} look="strong" text="While greet() is running" />
+        <Box
+          x={60}
+          y={90}
+          w={220}
+          h={80}
+          tone="room"
+          title="greet()"
+          lines={["age = 25", "user = go to #12"]}
+          mono
+        />
+        <Arrow from={[282, 144]} to={[448, 144]} />
       </g>
-
-      <g className={styles.slideInLeft}>
-        <rect x="30" y="146" width="186" height="86" rx="12" className={styles.roomOk} />
-        <text x="123" y="168" textAnchor="middle" className={styles.labelOk}>
-          Process B (Virtual)
-        </text>
-        <rect x="46" y="180" width="154" height="36" rx="8" className={styles.pillBgOk} />
-        <text x="123" y="196" textAnchor="middle" className={styles.labelMono}>
-          Addr 0 .. 42 .. 100
-        </text>
-        <text x="123" y="210" textAnchor="middle" className={styles.labelSmall}>
-          same #42, totally private!
-        </text>
-      </g>
-
-      {/* Center: OS Page Table */}
-      <rect x="276" y="58" width="168" height="158" rx="14" className={styles.roomWarn} />
-      <text x="360" y="82" textAnchor="middle" className={styles.labelWarn}>
-        OS Page Table
-      </text>
-      <text x="360" y="98" textAnchor="middle" className={styles.labelSmall}>
-        4 KB chunk map
-      </text>
-      <rect x="292" y="112" width="136" height="32" rx="6" className={styles.stackCard} />
-      <text x="360" y="132" textAnchor="middle" className={styles.labelMono}>
-        A #42 → RAM P7
-      </text>
-      <rect x="292" y="156" width="136" height="32" rx="6" className={styles.stackCard} />
-      <text x="360" y="176" textAnchor="middle" className={styles.labelMono}>
-        B #42 → RAM P2
-      </text>
-
-      {/* Mapping wires */}
-      <path d="M 216 94 L 276 128" className={styles.wireDashed} />
-      <path d="M 216 196 L 276 172" className={styles.wireOkDashed} />
-      <path d="M 444 128 L 504 188" className={styles.wireDashed} />
-      <path d="M 444 172 L 504 108" className={styles.wireOkDashed} />
-
-      {/* Right: Physical RAM frames */}
-      <g className={styles.slideInRight}>
-        <rect x="504" y="42" width="186" height="190" rx="14" className={styles.roomMuted} />
-        <text x="597" y="64" textAnchor="middle" className={styles.labelStrong}>
-          Real RAM (4 KB pages)
-        </text>
-        <rect x="520" y="78" width="154" height="28" rx="6" className={styles.stackCard} />
-        <text x="597" y="96" textAnchor="middle" className={styles.labelMono}>
-          Page P1 · Free
-        </text>
-        <rect x="520" y="110" width="154" height="28" rx="6" className={styles.pillBgOk} />
-        <text x="597" y="128" textAnchor="middle" className={styles.labelOk}>
-          Page P2 · B data
-        </text>
-        <rect x="520" y="142" width="154" height="28" rx="6" className={styles.stackCard} />
-        <text x="597" y="160" textAnchor="middle" className={styles.labelMono}>
-          Page P5 · OS Kernel
-        </text>
-        <rect x="520" y="174" width="154" height="28" rx="6" className={styles.pillBgPrimary} />
-        <text x="597" y="192" textAnchor="middle" className={styles.labelPrimary}>
-          Page P7 · A data
-        </text>
-        <text x="597" y="218" textAnchor="middle" className={styles.labelSmall}>
-          Full RAM? Spill to SSD swap
-        </text>
+      <g className={styles.turnB}>
+        <Label x={360} y={26} look="strong" text="After greet() has finished" />
+        <Label x={170} y={130} text="its note is gone at once" />
+        <Label x={550} y={204} text="still here, but nothing" />
+        <Label x={550} y={221} text="points to it" />
       </g>
     </g>
   );
@@ -214,84 +83,120 @@ function VirtualMapScene() {
 function GcSweepScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="22" textAnchor="middle" className={styles.labelSmall}>
-        Garbage Collector starts at Root keys — reachable objects stay, orphans get swept
-      </text>
-
-      <rect x="38" y="38" width="644" height="198" rx="16" className={styles.heapTable} />
-      <text x="60" y="64" className={styles.labelPrimary}>
-        HEAP · Reachability scan (Mark &amp; Sweep)
-      </text>
-
-      {/* Root node */}
-      <rect x="64" y="96" width="124" height="86" rx="12" className={styles.room} />
-      <circle cx="126" cy="126" r="18" className={styles.workerBody} />
-      <text x="126" y="126" className={styles.workerText}>
-        Root
-      </text>
-      <text x="126" y="158" textAnchor="middle" className={styles.labelMono}>
-        global / Stack
-      </text>
-      <text x="126" y="172" textAnchor="middle" className={styles.labelSmall}>
-        live keys
-      </text>
-
-      {/* Reachable wires */}
-      <path d="M 188 124 L 254 104" className={styles.wireOk} />
-      <path d="M 188 152 L 254 176" className={styles.wireOk} />
-      <path d="M 388 104 L 444 104" className={styles.wireOk} />
-
-      {/* Kept live objects */}
-      <g className={styles.pulseWorker}>
-        <rect x="254" y="82" width="134" height="44" rx="10" className={styles.roomOk} />
-        <text x="321" y="102" textAnchor="middle" className={styles.labelOk}>
-          User Session ✓
-        </text>
-        <text x="321" y="116" textAnchor="middle" className={styles.labelSmall}>
-          reachable · kept
-        </text>
-      </g>
-
-      <g>
-        <rect x="254" y="154" width="134" height="44" rx="10" className={styles.roomOk} />
-        <text x="321" y="174" textAnchor="middle" className={styles.labelOk}>
-          Cart Items ✓
-        </text>
-        <text x="321" y="188" textAnchor="middle" className={styles.labelSmall}>
-          reachable · kept
-        </text>
-      </g>
-
-      <g>
-        <rect x="444" y="82" width="110" height="44" rx="10" className={styles.roomOk} />
-        <text x="499" y="102" textAnchor="middle" className={styles.labelOk}>
-          Profile ✓
-        </text>
-        <text x="499" y="116" textAnchor="middle" className={styles.labelSmall}>
-          via Session
-        </text>
-      </g>
-
-      {/* Orphan object swept away */}
-      <line x1="406" y1="176" x2="438" y2="176" className={styles.wireBadDashed} />
-      <text x="422" y="168" textAnchor="middle" className={styles.labelBad}>
-        ✕
-      </text>
-
+      <Label
+        x={360}
+        y={22}
+        look="strong"
+        text="The cleaner follows the arrows from the start points"
+      />
+      <Box
+        x={24}
+        y={62}
+        w={164}
+        h={150}
+        tone="room"
+        title="Start points"
+        lines={["running functions", "global variables", "active timers"]}
+      />
+      <Box x={262} y={40} w={434} h={204} tone="heap" title="Heap" top />
+      <Arrow from={[190, 98]} to={[284, 98]} tone="ok" />
+      <Box x={286} y={76} w={150} h={46} tone="ok" title="cart" lines={["reached: keep"]} />
+      <Arrow from={[438, 98]} to={[516, 98]} tone="ok" />
+      <Box x={518} y={76} w={160} h={46} tone="ok" title="cart items" lines={["reached: keep"]} />
+      <Arrow from={[190, 170]} to={[284, 190]} tone="ok" />
+      <Box
+        x={286}
+        y={168}
+        w={150}
+        h={58}
+        tone="warn"
+        title="forgotten cache"
+        lines={["reached: keep"]}
+      />
       <g className={styles.orphanSweep}>
-        <rect x="444" y="154" width="170" height="44" rx="10" className={styles.roomBad} />
-        <text x="529" y="174" textAnchor="middle" className={styles.labelBad}>
-          Old Temp Obj
-        </text>
-        <text x="529" y="188" textAnchor="middle" className={styles.labelSmall}>
-          no key → swept free!
-        </text>
+        <Box
+          x={518}
+          y={168}
+          w={130}
+          h={58}
+          tone="bad"
+          title="old user #12"
+          lines={["not reached"]}
+        />
       </g>
+    </g>
+  );
+}
 
-      <rect x="190" y="206" width="340" height="22" rx="11" className={styles.pillBgPrimary} />
-      <text x="360" y="221" textAnchor="middle" className={styles.labelPrimary}>
-        Still referenced by global Map? GC CANNOT free it!
-      </text>
+function VirtualMapScene() {
+  return (
+    <g className={styles.sceneEnter}>
+      <Label
+        x={360}
+        y={22}
+        look="strong"
+        text="Same address in two apps, two different places in RAM"
+      />
+      <Box x={20} y={48} w={176} h={78} tone="room" title="Chrome" lines={['"my address 42"']} />
+      <Box x={20} y={156} w={176} h={78} tone="ok" title="Spotify" lines={['"my address 42"']} />
+      <Box x={272} y={40} w={176} h={204} tone="plain" title="Maps kept by the OS" top />
+      <Box
+        x={288}
+        y={78}
+        w={144}
+        h={52}
+        tone="card"
+        title="Chrome's map"
+        lines={["42 = place 7"]}
+        mono
+      />
+      <Box
+        x={288}
+        y={172}
+        w={144}
+        h={52}
+        tone="card"
+        title="Spotify's map"
+        lines={["42 = place 2"]}
+        mono
+      />
+      <Box x={524} y={40} w={176} h={204} tone="track" title="Real RAM" top />
+      <Box x={540} y={78} w={144} h={52} tone="ok" title="place 2" lines={["Spotify's data"]} />
+      <Box x={540} y={172} w={144} h={52} tone="room" title="place 7" lines={["Chrome's data"]} />
+      <Arrow from={[198, 90]} to={[286, 103]} />
+      <Arrow from={[198, 196]} to={[286, 199]} tone="ok" />
+      <Arrow from={[434, 104]} to={[538, 190]} />
+      <Arrow from={[434, 198]} to={[538, 112]} tone="ok" />
+    </g>
+  );
+}
+
+function PagingScene() {
+  return (
+    <g className={styles.sceneEnter}>
+      <Box x={24} y={46} w={400} h={134} tone="room" title="RAM: quick to reach" top />
+      <Box x={540} y={46} w={156} h={134} tone="track" title="SSD" lines={["much slower"]} top />
+      <Box x={42} y={92} w={110} h={66} tone="ok" title="page A" lines={["in use"]} />
+      <Box x={168} y={92} w={110} h={66} tone="ok" title="page B" lines={["in use"]} />
+      <g className={styles.turnA}>
+        <Label x={360} y={24} look="strong" text="RAM is full, and the app needs page C" />
+        <Box x={294} y={92} w={110} h={66} title="page D" lines={["not used lately"]} />
+        <Box x={562} y={100} w={112} h={58} tone="warn" title="page C" lines={["needed now"]} />
+      </g>
+      <g className={styles.turnB}>
+        <Label x={360} y={24} look="strong" text="The OS swaps them, and the app waits" />
+        <Box x={294} y={92} w={110} h={66} tone="ok" title="page C" lines={["in use"]} />
+        <Box x={562} y={100} w={112} h={58} title="page D" lines={["moved out"]} />
+      </g>
+      <Arrow from={[428, 112]} to={[536, 112]} />
+      <Arrow from={[536, 146]} to={[428, 146]} tone="ok" />
+      <Label
+        x={360}
+        y={210}
+        look="note"
+        text="Reading RAM: about 0.0001 ms. Reading the SSD: about 0.1 ms."
+      />
+      <Label x={360} y={232} look="warn" text="About 1,000 times slower, every time this happens" />
     </g>
   );
 }
@@ -299,65 +204,38 @@ function GcSweepScene() {
 function OverflowVsLeakScene() {
   return (
     <g className={styles.sceneEnter}>
-      {/* Left: Stack Overflow */}
-      <rect x="28" y="22" width="318" height="216" rx="16" className={styles.roomBad} />
-      <text x="187" y="46" textAnchor="middle" className={styles.labelBad}>
-        STACK OVERFLOW (Fast crash)
-      </text>
-      <text x="187" y="64" textAnchor="middle" className={styles.labelSmall}>
-        fn() calls fn() with no base case
-      </text>
-
-      {/* Stack vertical tube */}
-      <rect x="112" y="82" width="150" height="114" rx="8" className={styles.stackCard} />
-      <line x1="94" y1="82" x2="280" y2="82" className={styles.wireBadDashed} />
-      <text x="282" y="86" className={styles.labelMono}>
-        ~1–8 MB
-      </text>
+      <Box x={20} y={16} w={330} h={230} tone="plain" title="Stack overflow: fast" top />
+      <Label x={185} y={58} text="a function keeps calling itself" />
+      <rect x="110" y="74" width="150" height="118" rx="8" className={styles.stackCard} />
       <g className={styles.stackFillWarn}>
-        <rect x="122" y="88" width="130" height="102" rx="6" className={styles.workerBodyBad} />
-        <text x="187" y="114" textAnchor="middle" className={styles.workerText}>
-          fn()
+        <rect x="118" y="80" width="134" height="106" rx="6" className={styles.workerBodyBad} />
+        <text x="185" y="108" className={styles.workerText}>
+          count()
         </text>
-        <text x="187" y="138" textAnchor="middle" className={styles.workerText}>
-          fn()
+        <text x="185" y="134" className={styles.workerText}>
+          count()
         </text>
-        <text x="187" y="162" textAnchor="middle" className={styles.workerText}>
-          fn()
+        <text x="185" y="160" className={styles.workerText}>
+          count()
         </text>
       </g>
+      <Label x={185} y={214} look="bad" text="Stops within milliseconds" />
+      <Label x={185} y={232} text="Node: about 1 MB of stack" />
 
-      <rect x="74" y="204" width="226" height="24" rx="12" className={styles.pillBgBad} />
-      <text x="187" y="220" textAnchor="middle" className={styles.labelBad}>
-        Max call stack exceeded!
-      </text>
-
-      {/* Right: Heap Memory Leak */}
-      <rect x="374" y="22" width="318" height="216" rx="16" className={styles.roomWarn} />
-      <rect x="382" y="30" width="302" height="200" rx="12" className={styles.blastRing} />
-      <text x="533" y="46" textAnchor="middle" className={styles.labelWarn}>
-        HEAP LEAK → OOM (Slow crash)
-      </text>
-      <text x="533" y="64" textAnchor="middle" className={styles.labelSmall}>
-        Global Map / listener never deleted
-      </text>
-
-      {/* Heap box filling up slowly */}
-      <rect x="444" y="82" width="178" height="114" rx="8" className={styles.stackCard} />
+      <Box x={370} y={16} w={330} h={230} tone="plain" title="Memory leak: slow" top />
+      <Label x={535} y={58} text="a list that only grows" />
+      <rect x="460" y="74" width="150" height="118" rx="8" className={styles.stackCard} />
       <g className={styles.heapGrowSlow}>
-        <rect x="454" y="88" width="158" height="102" rx="6" className={styles.workerBodyWarn} />
-        <text x="533" y="122" textAnchor="middle" className={styles.workerText}>
-          leaked[]
+        <rect x="468" y="80" width="134" height="106" rx="6" className={styles.workerBodyWarn} />
+        <text x="535" y="122" className={styles.workerText}>
+          cache
         </text>
-        <text x="533" y="148" textAnchor="middle" className={styles.workerText}>
-          kept forever
+        <text x="535" y="148" className={styles.workerText}>
+          never emptied
         </text>
       </g>
-
-      <rect x="420" y="204" width="226" height="24" rx="12" className={styles.pillBgWarn} />
-      <text x="533" y="220" textAnchor="middle" className={styles.labelWarn}>
-        RAM full → OS OOM killer!
-      </text>
+      <Label x={535} y={214} look="warn" text="Crashes after hours or days" />
+      <Label x={535} y={232} text="The heap fills up" />
     </g>
   );
 }
@@ -365,75 +243,36 @@ function OverflowVsLeakScene() {
 function RealAppScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="22" textAnchor="middle" className={styles.labelStrong}>
-        Real app: Node.js / Chrome memory readout
-      </text>
-
-      <rect x="38" y="36" width="644" height="154" rx="16" className={styles.room} />
-      <LockBadge x={56} y={48} />
-      <text x="88" y="63" className={styles.labelStrong}>
-        RSS (Total real RAM inside OS)
-      </text>
-      <text x="664" y="63" textAnchor="end" className={styles.labelMono}>
-        process.memoryUsage()
-      </text>
-
-      {/* Card 1: Stack */}
+      <Label x={360} y={22} look="strong" text="A Node.js app in a container with a 512 MB limit" />
+      <rect x="40" y="86" width="640" height="64" rx="10" className={styles.pipeTrack} />
       <g className={styles.cardPop1}>
-        <rect x="62" y="80" width="184" height="92" rx="12" className={styles.roomOk} />
-        <text x="154" y="102" textAnchor="middle" className={styles.labelOk}>
-          Call Stack
-        </text>
-        <text x="154" y="124" textAnchor="middle" className={styles.labelMono}>
-          let i = 0; ptr;
-        </text>
-        <text x="154" y="144" textAnchor="middle" className={styles.labelSmall}>
-          tiny local vars
-        </text>
-        <text x="154" y="160" textAnchor="middle" className={styles.labelSmall}>
-          auto-freed on return
-        </text>
+        <Box x={40} y={86} w={100} h={64} title="60 MB" lines={["the rest"]} />
       </g>
-
-      {/* Card 2: heapUsed */}
       <g className={styles.cardPop2}>
-        <rect x="268" y="80" width="184" height="92" rx="12" className={styles.heapTable} />
-        <text x="360" y="102" textAnchor="middle" className={styles.labelPrimary}>
-          heapUsed (JS Objects)
-        </text>
-        <text x="360" y="124" textAnchor="middle" className={styles.labelMono}>
-          JSON · users · Map
-        </text>
-        <text x="360" y="144" textAnchor="middle" className={styles.labelSmall}>
-          watched by V8 GC
-        </text>
-        <text x="360" y="160" textAnchor="middle" className={styles.labelSmall}>
-          grows with live refs
-        </text>
+        <Box x={140} y={86} w={120} h={64} tone="heap" title="80 MB" lines={["heapUsed"]} />
       </g>
-
-      {/* Card 3: Native / Buffers */}
       <g className={styles.cardPop3}>
-        <rect x="474" y="80" width="184" height="92" rx="12" className={styles.roomWarn} />
-        <text x="566" y="102" textAnchor="middle" className={styles.labelWarn}>
-          Buffers &amp; C++ code
-        </text>
-        <text x="566" y="124" textAnchor="middle" className={styles.labelMono}>
-          images · TCP buffers
-        </text>
-        <text x="566" y="144" textAnchor="middle" className={styles.labelSmall}>
-          outside JS heapUsed
-        </text>
-        <text x="566" y="160" textAnchor="middle" className={styles.labelSmall}>
-          still inside total RSS!
-        </text>
+        <Box
+          x={260}
+          y={86}
+          w={250}
+          h={64}
+          tone="warn"
+          title="200 MB"
+          lines={["uploaded file (a Buffer)"]}
+        />
       </g>
-
-      {/* Bottom comparison bar */}
-      <rect x="86" y="204" width="548" height="32" rx="16" className={styles.pillBgPrimary} />
-      <text x="360" y="224" textAnchor="middle" className={styles.labelPrimary}>
-        Debug tip: watch rss (real RAM) AND heapUsed — rss &gt;&gt; heapUsed means native Buffers
-      </text>
+      <Label x={596} y={122} text="free" />
+      <Label x={40} y={72} look="small" align="start" text="0" />
+      <Label x={680} y={72} look="bad" align="end" text="512 MB: stopped here" />
+      <path d="M 40 164 V 174 H 510 V 164" className={styles.wire} />
+      <Label x={275} y={194} look="strong" text="rss = 340 MB of real RAM" />
+      <Label
+        x={360}
+        y={228}
+        look="note"
+        text="heapUsed looks small, but the container counts everything"
+      />
     </g>
   );
 }
@@ -442,10 +281,14 @@ export function MemorySceneArt({ sceneId }: { sceneId: MemoryStorySceneId }) {
   switch (sceneId) {
     case "memory-stack-heap-intro":
       return <StackHeapIntroScene />;
-    case "memory-virtual-map":
-      return <VirtualMapScene />;
+    case "memory-function-returns":
+      return <FunctionReturnsScene />;
     case "memory-gc-sweep":
       return <GcSweepScene />;
+    case "memory-virtual-map":
+      return <VirtualMapScene />;
+    case "memory-paging":
+      return <PagingScene />;
     case "memory-overflow-vs-leak":
       return <OverflowVsLeakScene />;
     case "memory-real-app":

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  LessonSectionSchema,
   ArrayVisualLessonSchema,
   CompareVisualLessonSchema,
   FlowVisualLessonSchema,
@@ -193,6 +194,20 @@ describe("LessonGuideSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepts real-work situations and rejects one without an action", () => {
+    const guide = { whatIsIt: "Something", whyItMatters: "Matters", howItWorks: ["Step 1"] };
+    const entry = {
+      situation: "The app restarts every night",
+      notice: "Memory climbs all day.",
+      think: "Something is kept that nobody needs.",
+      act: "Compare two heap snapshots.",
+    };
+    expect(LessonGuideSchema.safeParse({ ...guide, realWork: [entry] }).success).toBe(true);
+    expect(
+      LessonGuideSchema.safeParse({ ...guide, realWork: [{ ...entry, act: "" }] }).success,
+    ).toBe(false);
+  });
+
   it("rejects empty howItWorks and a quiz with no correct option", () => {
     const emptySteps = LessonGuideSchema.safeParse({
       whatIsIt: "Something",
@@ -285,5 +300,16 @@ describe("LessonGuideSchema", () => {
       ],
     });
     expect(unknownScene.success).toBe(false);
+  });
+
+  it("accepts lesson sections and rejects table rows with missing cells", () => {
+    const section = {
+      heading: "Thread states",
+      body: "First paragraph.\n\nSecond paragraph.",
+      table: { columns: ["State", "Meaning"], rows: [["Ready", "Waiting for a core"]] },
+    };
+    expect(LessonSectionSchema.safeParse(section).success).toBe(true);
+    const missingCell = { ...section, table: { ...section.table, rows: [["Ready"]] } };
+    expect(LessonSectionSchema.safeParse(missingCell).success).toBe(false);
   });
 });

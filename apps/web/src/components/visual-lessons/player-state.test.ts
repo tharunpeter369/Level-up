@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  advanceStory,
   clampStep,
   computeEdgeLanes,
   computeFlowLayout,
@@ -7,6 +8,7 @@ import {
   nextStep,
   nextStepForAutoplay,
   prevStep,
+  storyKeyAction,
 } from "./player-state.ts";
 
 describe("player-state helpers", () => {
@@ -62,5 +64,42 @@ describe("player-state helpers", () => {
     expect(lanes.get("e2")).toBe(0);
     expect(lanes.get("e3")).toBe(1);
     expect(lanes.get("solo")).toBe(0);
+  });
+
+  it("moves with the arrow keys, also when a button has the focus", () => {
+    expect(storyKeyAction("ArrowLeft", false)).toBe("back");
+    expect(storyKeyAction("ArrowRight", true)).toBe("forward");
+    expect(storyKeyAction("a", false)).toBeNull();
+  });
+
+  it("plays and pauses with Space, but leaves Space on a button to that button", () => {
+    expect(storyKeyAction(" ", false)).toBe("toggle");
+    expect(storyKeyAction(" ", true)).toBeNull();
+  });
+
+  it("advances the story clock and stops at the end", () => {
+    expect(advanceStory(0, 100, [1000, 1000], new Set())).toEqual({
+      elapsedMs: 100,
+      playing: true,
+    });
+    expect(advanceStory(950, 100, [1000, 1000], new Set())).toEqual({
+      elapsedMs: 1050,
+      playing: true,
+    });
+    expect(advanceStory(1950, 100, [1000, 1000], new Set())).toEqual({
+      elapsedMs: 2000,
+      playing: false,
+    });
+  });
+
+  it("holds the story at the end of a scene with an unanswered question", () => {
+    expect(advanceStory(950, 100, [1000, 1000], new Set([0]))).toEqual({
+      elapsedMs: 999,
+      playing: false,
+    });
+    expect(advanceStory(500, 100, [1000, 1000], new Set([0]))).toEqual({
+      elapsedMs: 600,
+      playing: true,
+    });
   });
 });

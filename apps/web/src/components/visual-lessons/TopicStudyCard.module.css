@@ -56,9 +56,9 @@
 }
 
 .oneLiner {
-  max-width: var(--reading-max-width);
+  max-width: var(--reading-lead-width);
   color: var(--ink);
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   line-height: var(--reading-line-height);
 }
 
@@ -202,6 +202,44 @@
   padding: var(--space-3);
 }
 
+.prereqRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.prereqLabel {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.prereqLink {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
+}
+
+.prereqLink:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
 .moreVisualsSummary {
   cursor: pointer;
   color: var(--ink);
@@ -329,11 +367,61 @@
 
 .guideBlock {
   display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3);
+  /* Keep rows at the top when the neighbouring box is taller. */
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
+}
+
+.realWorkGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.realWorkCard {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.realWorkTitle {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--text-reading);
+  font-weight: 600;
+}
+
+.realWorkSteps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.realWorkSteps dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.realWorkSteps [data-part="act"] dt {
+  color: var(--ok);
+}
+
+.realWorkSteps dd {
+  margin: 0;
+  font-size: var(--text-reading);
+  line-height: var(--reading-line-height);
 }
 
 .thinkBox {
@@ -379,7 +467,7 @@
 .decisionBranch {
   margin: 0;
   color: var(--ink);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--reading-line-height);
 }
 
@@ -398,39 +486,98 @@
 
 .subHeading {
   margin: 0;
-  color: var(--muted);
+  color: var(--ink);
   font-family: var(--font-heading);
-  font-size: var(--text-xs);
+  font-size: var(--text-reading);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
 }
 
-.bodyText {
-  margin: 0;
-  max-width: var(--reading-max-width);
-  color: var(--ink);
-  font-size: var(--text-sm);
+/* Lesson text. One column in a narrow box; two in a wide box, so lines stay easy to follow. */
+.prose,
+.proseColumns {
+  color: inherit;
+  font-size: var(--text-reading);
   line-height: var(--reading-line-height);
+}
+
+.prose {
+  max-width: var(--reading-max-width);
+}
+
+.proseColumns {
+  columns: 2 22rem;
+  column-gap: var(--space-8);
+}
+
+.prose p,
+.proseColumns p {
+  margin: 0;
+  text-wrap: pretty;
+  break-inside: avoid;
+}
+
+.prose p + p {
+  margin-top: var(--space-3);
+}
+
+/* Bottom margin, not top: both columns must start on the same line. */
+.proseColumns p {
+  margin-bottom: var(--space-3);
+}
+
+.tableScroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+  line-height: 1.5;
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3);
+  vertical-align: top;
+}
+
+.table thead th {
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.table tbody th {
+  font-weight: 600;
 }
 
 .stepsList {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin: 0;
   padding-left: var(--space-6);
   color: var(--ink);
-  font-size: var(--text-sm);
+  font-size: var(--text-reading);
   line-height: var(--reading-line-height);
 }
 
 .bulletList {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-3);
   margin: 0;
   padding-left: var(--space-6);
   color: var(--ink);
-  font-size: var(--text-sm);
+  font-size: var(--text-reading);
   line-height: var(--reading-line-height);
 }
 
@@ -480,8 +627,7 @@
 
 .qaAnswer {
   margin: var(--space-2) 0 0;
-  max-width: var(--reading-max-width);
-  color: var(--muted);
+  color: var(--ink);
   font-size: var(--text-sm);
   line-height: var(--reading-line-height);
 }
@@ -543,6 +689,7 @@
 
 .fact {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
   padding: var(--space-3);
   border: 1px solid var(--line);
@@ -575,8 +722,9 @@
 
 .glossaryBlock {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3);
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--sunken);
@@ -597,15 +745,15 @@
 .glossaryTerm {
   color: var(--ink);
   font-family: var(--font-data);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .glossaryPlain {
   margin: 0;
   color: var(--muted);
-  font-size: var(--text-xs);
-  line-height: var(--reading-line-height);
+  font-size: var(--text-sm);
+  line-height: 1.5;
 }
 
 .quizBox {
@@ -619,7 +767,7 @@
 
 .quizQuestion {
   margin: 0;
-  max-width: var(--reading-max-width);
+  max-width: var(--reading-lead-width);
   color: var(--ink);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -669,7 +817,7 @@
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
-  max-width: var(--reading-max-width);
+  max-width: var(--reading-lead-width);
   font-size: var(--text-sm);
   line-height: var(--reading-line-height);
 }
@@ -718,5 +866,31 @@
   .facts,
   .factsThree {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Phone: each table row becomes a small block, so no column is hidden off-screen. */
+  .table {
+    min-width: 0;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tbody tr {
+    display: block;
+    padding: var(--space-2) 0;
+  }
+
+  .table tbody th,
+  .table tbody td {
+    display: block;
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .table tbody td::before {
+    content: attr(data-label) ": ";
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
 }

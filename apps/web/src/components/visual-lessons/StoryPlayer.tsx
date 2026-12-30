@@ -3,17 +3,43 @@
 import type { StorySceneId, StoryVisualLesson } from "@skillforge/shared";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { Button } from "../Button.tsx";
+import { DnsSceneArt } from "./DnsStory.tsx";
+import { TcpSceneArt } from "./TcpStory.tsx";
+import { TlsSceneArt } from "./TlsStory.tsx";
+import { HttpSceneArt } from "./HttpStory.tsx";
+import { RealtimeSceneArt } from "./RealtimeStory.tsx";
+import { CorsSceneArt } from "./CorsStory.tsx";
+import { UrlSceneArt } from "./UrlStory.tsx";
+import { ProxySceneArt } from "./ProxyStory.tsx";
+import { SqlSceneArt } from "./SqlStory.tsx";
+import { IndexSceneArt } from "./IndexStory.tsx";
+import { TransactionSceneArt } from "./TransactionStory.tsx";
+import { NormalizationSceneArt } from "./NormalizationStory.tsx";
+import { RowLockSceneArt } from "./RowLockStory.tsx";
+import { MigrationSceneArt } from "./MigrationStory.tsx";
+import { StorageSceneArt } from "./StorageStory.tsx";
+import { PlannerSceneArt } from "./PlannerStory.tsx";
+import { CapSceneArt } from "./CapStory.tsx";
+import { ReplicationSceneArt } from "./ReplicationStory.tsx";
+import { RetrySceneArt } from "./RetryStory.tsx";
+import { RaftSceneArt } from "./RaftStory.tsx";
+import { LatencySceneArt } from "./LatencyStory.tsx";
+import { CpuCacheSceneArt } from "./CpuCacheStory.tsx";
 import { ConcurrencySceneArt } from "./ConcurrencyStory.tsx";
 import { EventLoopSceneArt } from "./EventLoopStory.tsx";
+import { FileSystemSceneArt } from "./FileSystemStory.tsx";
 import { MemorySceneArt } from "./MemoryStory.tsx";
+import { advanceStory, storyKeyAction } from "./player-state.ts";
 import { StorySceneArt } from "./ProcessThreadStory.tsx";
 import styles from "./StoryPlayer.module.css";
 
 function StorySceneSwitch({ sceneId }: { sceneId: StorySceneId }) {
   switch (sceneId) {
     case "memory-stack-heap-intro":
-    case "memory-virtual-map":
+    case "memory-function-returns":
     case "memory-gc-sweep":
+    case "memory-virtual-map":
+    case "memory-paging":
     case "memory-overflow-vs-leak":
     case "memory-real-app":
       return <MemorySceneArt sceneId={sceneId} />;
@@ -22,18 +48,162 @@ function StorySceneSwitch({ sceneId }: { sceneId: StorySceneId }) {
     case "concurrency-semaphore":
     case "concurrency-deadlock-freeze":
     case "concurrency-lock-order-fix":
+    case "concurrency-two-servers":
       return <ConcurrencySceneArt sceneId={sceneId} />;
     case "io-blocking-wait":
     case "io-epoll-doorbell":
     case "io-node-event-loop":
+    case "io-start-together":
     case "io-libuv-pool":
     case "io-cpu-block-trap":
       return <EventLoopSceneArt sceneId={sceneId} />;
+    case "files-system-call":
+    case "files-page-cache":
+    case "files-write-later":
+    case "files-power-cut":
+    case "files-many-small-writes":
+      return <FileSystemSceneArt sceneId={sceneId} />;
+    case "dns-name-to-address":
+    case "dns-nearby-copies":
+    case "dns-walk":
+    case "dns-ttl":
+    case "dns-move-server":
+      return <DnsSceneArt sceneId={sceneId} />;
+    case "tcp-packets":
+    case "tcp-handshake":
+    case "tcp-resend":
+    case "tcp-vs-udp":
+    case "tcp-reuse-connection":
+      return <TcpSceneArt sceneId={sceneId} />;
+    case "tls-open-wifi":
+    case "tls-id-check":
+    case "tls-shared-key":
+    case "tls-handshake":
+    case "tls-cert-fails":
+      return <TlsSceneArt sceneId={sceneId} />;
+    case "http-request-reply":
+    case "http-status-families":
+    case "http-browser-cache":
+    case "http-shared-cache-leak":
+    case "http-versions":
+      return <HttpSceneArt sceneId={sceneId} />;
+    case "live-problem":
+    case "live-long-polling":
+    case "live-sse":
+    case "live-websocket":
+    case "live-two-servers":
+      return <RealtimeSceneArt sceneId={sceneId} />;
+    case "cors-same-origin":
+    case "cors-evil-page":
+    case "cors-blocked-reply":
+    case "cors-preflight":
+    case "cors-cookie-flags":
+      return <CorsSceneArt sceneId={sceneId} />;
+    case "url-parts":
+    case "url-find-and-connect":
+    case "url-request":
+    case "url-render":
+    case "url-timeline":
+    case "url-second-visit":
+      return <UrlSceneArt sceneId={sceneId} />;
+    case "proxy-two-sides":
+    case "proxy-front-desk":
+    case "proxy-distance":
+    case "proxy-first-visitor":
+    case "proxy-slow-start":
+      return <ProxySceneArt sceneId={sceneId} />;
+    case "sql-join":
+    case "sql-left-join":
+    case "sql-group-by":
+    case "sql-window":
+    case "sql-cte-steps":
+    case "sql-null-trap":
+      return <SqlSceneArt sceneId={sceneId} />;
+    case "index-full-scan":
+    case "index-tree-walk":
+    case "index-composite-order":
+    case "index-covering":
+    case "index-not-used":
+      return <IndexSceneArt sceneId={sceneId} />;
+    case "txn-all-or-nothing":
+    case "txn-dirty-read":
+    case "txn-snapshot":
+    case "txn-lost-update":
+    case "txn-write-skew":
+      return <TransactionSceneArt sceneId={sceneId} />;
+    case "norm-copies":
+    case "norm-split":
+    case "norm-join-cost":
+    case "norm-denormalize":
+    case "norm-snapshot":
+      return <NormalizationSceneArt sceneId={sceneId} />;
+    case "lock-last-ticket":
+    case "lock-for-update":
+    case "lock-version":
+    case "lock-deadlock":
+    case "lock-skip-locked":
+      return <RowLockSceneArt sceneId={sceneId} />;
+    case "migrate-two-versions":
+    case "migrate-expand":
+    case "migrate-backfill":
+    case "migrate-lock-queue":
+    case "migrate-contract":
+      return <MigrationSceneArt sceneId={sceneId} />;
+    case "storage-btree-write":
+    case "storage-lsm-write":
+    case "storage-wal-crash":
+    case "storage-mvcc-versions":
+    case "storage-vacuum":
+      return <StorageSceneArt sceneId={sceneId} />;
+    case "plan-choices":
+    case "plan-read-tree":
+    case "plan-bad-estimate":
+    case "plan-join-ways":
+    case "plan-sort-spill":
+      return <PlannerSceneArt sceneId={sceneId} />;
+    case "cap-split":
+    case "cap-refuse":
+    case "cap-answer":
+    case "cap-normal-day":
+    case "cap-read-your-writes":
+      return <CapSceneArt sceneId={sceneId} />;
+    case "replica-copies":
+    case "replica-lag":
+    case "replica-failover":
+    case "replica-shards":
+    case "replica-hot-shard":
+    case "replica-ring":
+      return <ReplicationSceneArt sceneId={sceneId} />;
+    case "retry-lost-reply":
+    case "retry-key":
+    case "retry-in-progress":
+    case "retry-storm":
+    case "retry-queue":
+      return <RetrySceneArt sceneId={sceneId} />;
+    case "raft-clocks":
+    case "raft-election":
+    case "raft-majority":
+    case "raft-split":
+    case "raft-fencing":
+      return <RaftSceneArt sceneId={sceneId} />;
+    case "latency-ladder":
+    case "latency-round-trips":
+    case "latency-parallel":
+    case "latency-distance":
+    case "latency-p99":
+      return <LatencySceneArt sceneId={sceneId} />;
+    case "cache-levels":
+    case "cache-line-tray":
+    case "cache-array-vs-list":
+    case "cache-row-vs-column":
+    case "cache-false-sharing":
+      return <CpuCacheSceneArt sceneId={sceneId} />;
     case "process-vs-thread-intro":
     case "process-vs-thread-workers":
     case "process-vs-thread-sharing":
     case "process-vs-thread-crash":
-    case "process-vs-thread-race":
+    case "process-vs-thread-scheduler":
+    case "process-vs-thread-switch":
     case "process-vs-thread-chrome":
     case "process-vs-thread-usecases":
       return <StorySceneArt sceneId={sceneId} />;
@@ -91,20 +261,21 @@ export function StoryPlayer({
 
   useEffect(() => {
     if (!playing) return;
+    const durations = steps.map((step) => step.durationMs);
+    const holdSteps = new Set(
+      steps.flatMap((step, i) => (step.predict && predictions[i] === undefined ? [i] : [])),
+    );
     const id = window.setInterval(() => {
       setElapsedMs((prev) => {
-        const next = prev + TICK_MS;
-        if (next >= totalMs) {
-          setPlaying(false);
-          return totalMs;
-        }
-        return next;
+        const next = advanceStory(prev, TICK_MS, durations, holdSteps);
+        if (!next.playing) setPlaying(false);
+        return next.elapsedMs;
       });
     }, TICK_MS);
     return () => {
       window.clearInterval(id);
     };
-  }, [playing, totalMs]);
+  }, [playing, steps, predictions]);
 
   function jumpToStep(targetIndex: number) {
     const clamped = Math.max(0, Math.min(steps.length - 1, targetIndex));
@@ -121,8 +292,12 @@ export function StoryPlayer({
       setPlaying(false);
       return;
     }
+    const stepEndMs = stepStartMs + (activeStep?.durationMs ?? 0);
     if (elapsedMs >= totalMs) {
       setElapsedMs(0);
+    } else if (elapsedMs === stepEndMs - 1) {
+      // Paused on a question: pressing Play again skips it.
+      setElapsedMs(stepEndMs);
     }
     setPlaying(true);
   }
@@ -142,16 +317,13 @@ export function StoryPlayer({
     ) {
       return;
     }
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      jumpToStep(stepIndex - 1);
-    } else if (event.key === "ArrowRight") {
-      event.preventDefault();
-      jumpToStep(stepIndex + 1);
-    } else if (event.key === " ") {
-      event.preventDefault();
-      handleTogglePlay();
-    }
+    const onButton = target instanceof Element && target.closest("button") !== null;
+    const action = storyKeyAction(event.key, onButton);
+    if (action === null) return;
+    event.preventDefault();
+    if (action === "back") jumpToStep(stepIndex - 1);
+    else if (action === "forward") jumpToStep(stepIndex + 1);
+    else handleTogglePlay();
   }
 
   return (

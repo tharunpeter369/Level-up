@@ -51,47 +51,74 @@ function WorkerChip({
 function IntroScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="24" textAnchor="middle" className={styles.labelSmall}>
-        Every running app is 1 Process — it starts with memory AND 1 main thread INSIDE it
+      {/* SSD: the app file, not running yet */}
+      <rect x="20" y="84" width="116" height="104" rx="12" className={styles.roomMuted} />
+      <text x="78" y="110" textAnchor="middle" className={styles.labelStrong}>
+        SSD
+      </text>
+      <rect x="36" y="124" width="84" height="26" rx="6" className={styles.stackCard} />
+      <text x="78" y="141" textAnchor="middle" className={styles.labelMono}>
+        app file
+      </text>
+      <text x="78" y="172" textAnchor="middle" className={styles.labelSmall}>
+        asleep
       </text>
 
-      {/* Outer Process Room — contains BOTH memory AND the thread */}
-      <rect x="92" y="38" width="536" height="198" rx="18" className={styles.room} />
-      <LockIcon x={112} y={50} />
-      <text x="148" y="65" className={styles.labelStrong}>
-        PROCESS (Whole app container — private walls)
+      <text x="164" y="124" textAnchor="middle" className={styles.labelSmall}>
+        copy
+      </text>
+      <line x1="138" y1="137" x2="190" y2="137" className={styles.wireDashed} />
+      <path d="M190 137l-9 -6v12z" className={styles.arrowHead} />
+
+      {/* RAM: holds the process, which holds the heap and the main thread */}
+      <rect x="192" y="14" width="358" height="232" rx="16" className={styles.roomMuted} />
+      <text x="212" y="38" className={styles.labelStrong}>
+        RAM
+      </text>
+      <text x="530" y="38" textAnchor="end" className={styles.labelSmall}>
+        only holds things
+      </text>
+      <rect x="210" y="50" width="322" height="180" rx="14" className={styles.room} />
+      <LockIcon x={224} y={62} />
+      <text x="260" y="78" className={styles.labelStrong}>
+        Process (your running app)
+      </text>
+      <rect x="226" y="98" width="140" height="114" rx="12" className={styles.heapTable} />
+      <text x="296" y="150" textAnchor="middle" className={styles.labelPrimary}>
+        Heap
+      </text>
+      <text x="296" y="170" textAnchor="middle" className={styles.labelSmall}>
+        the app&apos;s data
+      </text>
+      <rect x="382" y="98" width="134" height="114" rx="12" className={styles.roomMuted} />
+      <text x="449" y="118" textAnchor="middle" className={styles.labelStrong}>
+        Main thread
+      </text>
+      <WorkerChip cx={449} cy={148} label="T1" />
+      <rect x="400" y="178" width="98" height="24" rx="6" className={styles.stackCard} />
+      <text x="449" y="194" textAnchor="middle" className={styles.labelMono}>
+        own stack
       </text>
 
-      {/* Inner label showing everything below belongs to the process */}
-      <rect x="116" y="84" width="276" height="114" rx="12" className={styles.heapTable} />
-      <text x="254" y="114" textAnchor="middle" className={styles.labelPrimary}>
-        Process Memory (Heap)
+      <text x="582" y="124" textAnchor="middle" className={styles.labelSmall}>
+        steps
       </text>
-      <text x="254" y="136" textAnchor="middle" className={styles.labelSmall}>
-        Objects, app data &amp; open files
-      </text>
-      <rect x="172" y="152" width="164" height="26" rx="6" className={styles.stackCard} />
-      <text x="254" y="169" textAnchor="middle" className={styles.labelMono}>
-        Private from other apps
-      </text>
+      <line x1="552" y1="137" x2="606" y2="137" className={styles.wireDashed} />
+      <path d="M606 137l-9 -6v12z" className={styles.arrowHead} />
 
-      {/* Connector inside the same Process room */}
-      <line x1="392" y1="141" x2="432" y2="141" className={styles.wire} />
-
-      {/* Main thread lives INSIDE the Process room */}
-      <rect x="432" y="84" width="172" height="114" rx="12" className={styles.roomMuted} />
-      <text x="518" y="102" textAnchor="middle" className={styles.labelPrimary}>
-        Main thread (1st worker)
-      </text>
-      <WorkerChip cx={518} cy={132} label="T1" tone="primary" pulse />
-      <rect x="458" y="160" width="120" height="26" rx="6" className={styles.stackCard} />
-      <text x="518" y="177" textAnchor="middle" className={styles.labelMono}>
-        T1&apos;s own stack
-      </text>
-
-      <text x="360" y="220" textAnchor="middle" className={styles.labelMono}>
-        Both Memory AND T1 sit INSIDE the same Process box
-      </text>
+      {/* CPU core: does the work */}
+      <g className={styles.pulseWorker}>
+        <rect x="608" y="84" width="96" height="104" rx="12" className={styles.roomOk} />
+        <text x="656" y="114" textAnchor="middle" className={styles.labelOk}>
+          CPU core
+        </text>
+        <text x="656" y="138" textAnchor="middle" className={styles.labelNote}>
+          the chef:
+        </text>
+        <text x="656" y="156" textAnchor="middle" className={styles.labelNote}>
+          does the work
+        </text>
+      </g>
     </g>
   );
 }
@@ -100,14 +127,14 @@ function WorkersScene() {
   return (
     <g className={styles.sceneEnter}>
       <text x="360" y="24" textAnchor="middle" className={styles.labelSmall}>
-        T1, T2, and T3 are SIBLINGS inside 1 Process (T2 &amp; T3 are NOT inside T1)
+        T1, T2 and T3 sit side by side in one process. T2 and T3 are not inside T1
       </text>
 
       {/* Single Process container */}
       <rect x="64" y="38" width="592" height="198" rx="18" className={styles.room} />
       <LockIcon x={84} y={50} />
       <text x="120" y="65" className={styles.labelStrong}>
-        1 PROCESS = 1 Kitchen
+        1 process = 1 kitchen
       </text>
       <text x="636" y="65" textAnchor="end" className={styles.labelPrimary}>
         3 sibling threads inside
@@ -116,7 +143,7 @@ function WorkersScene() {
       {/* Shared Heap table across the top inside the Process */}
       <rect x="116" y="80" width="488" height="46" rx="12" className={styles.heapTable} />
       <text x="360" y="100" textAnchor="middle" className={styles.labelPrimary}>
-        Shared Heap Table (same memory for all 3 threads)
+        Shared heap (all 3 threads use it)
       </text>
       <text x="360" y="116" textAnchor="middle" className={styles.labelSmall}>
         app data · objects · open files
@@ -181,7 +208,7 @@ function SharingScene() {
       {/* Top lane: Threads (FAST) */}
       <rect x="44" y="24" width="632" height="96" rx="14" className={styles.roomOk} />
       <text x="68" y="49" className={styles.labelOk}>
-        THREADS (Same room) — Instant data sharing
+        Threads (same kitchen): share data directly
       </text>
       <text x="652" y="49" textAnchor="end" className={styles.labelMono}>
         ~nanoseconds
@@ -198,7 +225,7 @@ function SharingScene() {
       {/* Bottom lane: Processes (SLOWER) */}
       <rect x="44" y="140" width="632" height="98" rx="14" className={styles.roomWarn} />
       <text x="68" y="165" className={styles.labelWarn}>
-        PROCESSES (Separate rooms) — Must pack &amp; send through OS pipe
+        Processes (separate kitchens): data is copied through the OS
       </text>
       <text x="652" y="165" textAnchor="end" className={styles.labelMono}>
         slower (IPC)
@@ -219,7 +246,7 @@ function SharingScene() {
       {/* OS Pipe tunnel */}
       <rect x="224" y="187" width="272" height="28" rx="8" className={styles.pipeTrack} />
       <text x="360" y="232" textAnchor="middle" className={styles.labelSmall}>
-        Copy data out → through OS → unpack in Room B
+        Copy data out → through OS → unpack in Process B
       </text>
       <rect x="230" y="193" width="18" height="16" rx="4" className={styles.dotSlow} />
     </g>
@@ -232,10 +259,10 @@ function CrashScene() {
       {/* Left half: 3 Separate Processes */}
       <rect x="26" y="20" width="322" height="220" rx="14" className={styles.roomMuted} />
       <text x="187" y="46" textAnchor="middle" className={styles.labelOk}>
-        3 SEPARATE PROCESSES
+        3 separate processes
       </text>
       <text x="187" y="64" textAnchor="middle" className={styles.labelSmall}>
-        One crashes → others stay SAFE
+        One crashes → others stay safe
       </text>
 
       <g>
@@ -271,10 +298,10 @@ function CrashScene() {
       <rect x="372" y="20" width="322" height="220" rx="14" className={styles.roomBad} />
       <rect x="380" y="28" width="306" height="204" rx="12" className={styles.blastRing} />
       <text x="533" y="46" textAnchor="middle" className={styles.labelBad}>
-        3 THREADS (1 PROCESS)
+        3 threads (1 process)
       </text>
       <text x="533" y="64" textAnchor="middle" className={styles.labelSmall}>
-        One crashes → WHOLE app dies
+        Shared memory breaks → all stop
       </text>
 
       <rect x="404" y="84" width="258" height="102" rx="12" className={styles.roomBad} />
@@ -293,59 +320,160 @@ function CrashScene() {
 
       <rect x="420" y="202" width="226" height="24" rx="12" className={styles.pillBgBad} />
       <text x="533" y="218" textAnchor="middle" className={styles.labelBad}>
-        Shared room killed all 3
+        One crash stopped all 3
       </text>
     </g>
   );
 }
 
-function RaceScene() {
+/** A thread drawn as a small card, so the scheduler scenes can move it between places. */
+function ThreadCard({
+  x,
+  y,
+  label,
+  note,
+  tone,
+}: {
+  x: number;
+  y: number;
+  label: string;
+  note: string;
+  tone: "ok" | "muted" | "warn";
+}) {
+  const box = tone === "ok" ? styles.roomOk : tone === "warn" ? styles.roomWarn : styles.roomMuted;
+  return (
+    <g>
+      <rect x={x} y={y} width="136" height="46" rx="10" className={box} />
+      <text x={x + 26} y={y + 28} textAnchor="middle" className={styles.labelStrong}>
+        {label}
+      </text>
+      <text x={x + 48} y={y + 28} className={styles.labelNote}>
+        {note}
+      </text>
+    </g>
+  );
+}
+
+function SchedulerScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="28" textAnchor="middle" className={styles.labelSmall}>
-        Fast shared memory has one catch: two threads updating the SAME item at once
+      <text x="360" y="24" textAnchor="middle" className={styles.labelStrong}>
+        The scheduler (part of the OS) decides who runs next
       </text>
 
-      <rect x="92" y="46" width="536" height="186" rx="18" className={styles.roomWarn} />
-      <text x="360" y="72" textAnchor="middle" className={styles.labelWarn}>
-        Race Condition Risk (Shared Table)
+      <rect x="24" y="42" width="188" height="196" rx="14" className={styles.pipeTrack} />
+      <text x="118" y="68" textAnchor="middle" className={styles.labelStrong}>
+        Ready
+      </text>
+      <text x="118" y="86" textAnchor="middle" className={styles.labelSmall}>
+        in the queue for a core
       </text>
 
-      {/* Shared balance card */}
-      <rect x="275" y="114" width="170" height="72" rx="12" className={styles.heapTable} />
-      <text x="360" y="142" textAnchor="middle" className={styles.labelSmall}>
-        Shared Bank Balance
+      <rect x="266" y="42" width="188" height="196" rx="14" className={styles.room} />
+      <text x="360" y="68" textAnchor="middle" className={styles.labelStrong}>
+        Running
       </text>
-      <text x="360" y="168" textAnchor="middle" className={styles.labelStrong}>
-        $100
+      <text x="360" y="86" textAnchor="middle" className={styles.labelSmall}>
+        2 cores = 2 at a time
       </text>
 
-      {/* Left worker lunging right */}
-      <g className={styles.lungeLeft}>
-        <WorkerChip cx={166} cy={150} label="T1" tone="warn" />
-        <text x="166" y="192" textAnchor="middle" className={styles.labelMono}>
-          −$10
-        </text>
+      <rect x="508" y="42" width="188" height="196" rx="14" className={styles.pipeTrack} />
+      <text x="602" y="68" textAnchor="middle" className={styles.labelStrong}>
+        Waiting
+      </text>
+      <text x="602" y="86" textAnchor="middle" className={styles.labelSmall}>
+        uses no core
+      </text>
+      <ThreadCard x={534} y={104} label="T5" note="database" tone="warn" />
+      <text x="602" y="192" textAnchor="middle" className={styles.labelSmall}>
+        Reply arrives?
+      </text>
+      <text x="602" y="210" textAnchor="middle" className={styles.labelSmall}>
+        Then T5 becomes Ready
+      </text>
+
+      <line x1="214" y1="130" x2="264" y2="130" className={styles.wireDashed} />
+      <path d="M264 130l-9 -6v12z" className={styles.arrowHead} />
+      <line x1="264" y1="188" x2="214" y2="188" className={styles.wireDashed} />
+      <path d="M214 188l9 -6v12z" className={styles.arrowHead} />
+
+      {/* The same four threads swap places when their turn ends */}
+      <g className={styles.turnA}>
+        <ThreadCard x={50} y={104} label="T3" note="next" tone="muted" />
+        <ThreadCard x={50} y={166} label="T4" note="next" tone="muted" />
+        <ThreadCard x={292} y={104} label="T1" note="on core 1" tone="ok" />
+        <ThreadCard x={292} y={166} label="T2" note="on core 2" tone="ok" />
+      </g>
+      <g className={styles.turnB}>
+        <ThreadCard x={50} y={104} label="T1" note="next" tone="muted" />
+        <ThreadCard x={50} y={166} label="T2" note="next" tone="muted" />
+        <ThreadCard x={292} y={104} label="T3" note="on core 1" tone="ok" />
+        <ThreadCard x={292} y={166} label="T4" note="on core 2" tone="ok" />
+      </g>
+    </g>
+  );
+}
+
+function CoreContents({ thread, step, total }: { thread: string; step: string; total: string }) {
+  return (
+    <g>
+      <text x="360" y="62" textAnchor="middle" className={styles.labelOk}>
+        now running {thread}
+      </text>
+      <rect x="248" y="74" width="106" height="30" rx="8" className={styles.stackCard} />
+      <text x="301" y="93" textAnchor="middle" className={styles.labelMono}>
+        {step}
+      </text>
+      <rect x="366" y="74" width="106" height="30" rx="8" className={styles.stackCard} />
+      <text x="419" y="93" textAnchor="middle" className={styles.labelMono}>
+        {total}
+      </text>
+    </g>
+  );
+}
+
+function SwitchScene() {
+  return (
+    <g className={styles.sceneEnter}>
+      <rect x="226" y="14" width="268" height="104" rx="14" className={styles.roomOk} />
+      <text x="360" y="38" textAnchor="middle" className={styles.labelStrong}>
+        CPU core (registers)
+      </text>
+      <g className={styles.turnA}>
+        <CoreContents thread="T1" step="step 42" total="total = 7" />
+      </g>
+      <g className={styles.turnB}>
+        <CoreContents thread="T2" step="step 9" total="total = 3" />
       </g>
 
-      {/* Right worker lunging left */}
-      <g className={styles.lungeRight}>
-        <WorkerChip cx={554} cy={150} label="T2" tone="warn" />
-        <text x="554" y="192" textAnchor="middle" className={styles.labelMono}>
-          −$10
-        </text>
-      </g>
+      <line x1="262" y1="120" x2="210" y2="155" className={styles.wireDashed} />
+      <path d="M210 155h11l-7 -10z" className={styles.arrowHead} />
+      <text x="206" y="138" textAnchor="end" className={styles.labelStrong}>
+        1 · Save T1
+      </text>
+      <line x1="510" y1="155" x2="458" y2="120" className={styles.wireDashed} />
+      <path d="M458 120l11 0l-7 10z" className={styles.arrowHead} />
+      <text x="514" y="138" className={styles.labelStrong}>
+        2 · Load T2
+      </text>
 
-      {/* Lock dropping cleanly to fix it */}
-      <g className={styles.lockDrop}>
-        <rect x="260" y="84" width="200" height="26" rx="13" className={styles.pillBgOk} />
-        <text x="360" y="101" textAnchor="middle" className={styles.labelOk}>
-          Fix: Lock → one at a time
-        </text>
-      </g>
-
-      <text x="360" y="216" textAnchor="middle" className={styles.labelSmall}>
-        Without a lock, both read $100 and save $90 (one update disappears!)
+      <rect x="24" y="156" width="672" height="92" rx="14" className={styles.pipeTrack} />
+      <text x="360" y="206" textAnchor="middle" className={styles.labelStrong}>
+        RAM
+      </text>
+      <rect x="44" y="174" width="270" height="58" rx="10" className={styles.room} />
+      <text x="64" y="198" className={styles.labelStrong}>
+        T1&apos;s bookmark
+      </text>
+      <text x="64" y="218" className={styles.labelMono}>
+        step 42 · total = 7
+      </text>
+      <rect x="406" y="174" width="270" height="58" rx="10" className={styles.room} />
+      <text x="426" y="198" className={styles.labelStrong}>
+        T2&apos;s bookmark
+      </text>
+      <text x="426" y="218" className={styles.labelMono}>
+        step 9 · total = 3
       </text>
     </g>
   );
@@ -355,7 +483,7 @@ function ChromeScene() {
   return (
     <g className={styles.sceneEnter}>
       <text x="360" y="24" textAnchor="middle" className={styles.labelStrong}>
-        Real app: How Chrome uses BOTH processes &amp; threads together
+        Real app: How Chrome uses both processes &amp; threads together
       </text>
 
       {/* Process 1: YouTube Tab */}
@@ -384,18 +512,18 @@ function ChromeScene() {
 
         <rect x="141" y="140" width="84" height="60" rx="10" className={styles.roomOk} />
         <text x="183" y="165" textAnchor="middle" className={styles.labelOk}>
-          Audio
+          Compositor
         </text>
-        <text x="183" y="182" textAnchor="middle" className={styles.labelSmall}>
-          sound
+        <text x="183" y="182" textAnchor="middle" className={styles.labelNote}>
+          scrolling
         </text>
 
         <rect x="236" y="140" width="84" height="60" rx="10" className={styles.roomOk} />
         <text x="278" y="165" textAnchor="middle" className={styles.labelOk}>
-          Paint
+          Worker
         </text>
-        <text x="278" y="182" textAnchor="middle" className={styles.labelSmall}>
-          animations
+        <text x="278" y="182" textAnchor="middle" className={styles.labelNote}>
+          background
         </text>
       </g>
 
@@ -413,7 +541,7 @@ function ChromeScene() {
         <text x="434" y="69" className={styles.labelStrong}>
           Process 2 · Tab: Bank
         </text>
-        <text x="537" y="88" textAnchor="middle" className={styles.labelSmall}>
+        <text x="537" y="88" textAnchor="middle" className={styles.labelNote}>
           Separate private memory (safe!)
         </text>
 
@@ -432,15 +560,15 @@ function ChromeScene() {
 
         <rect x="544" y="140" width="106" height="60" rx="10" className={styles.roomOk} />
         <text x="597" y="165" textAnchor="middle" className={styles.labelOk}>
-          Paint thread
+          Compositor
         </text>
-        <text x="597" y="182" textAnchor="middle" className={styles.labelSmall}>
-          smooth scroll
+        <text x="597" y="182" textAnchor="middle" className={styles.labelNote}>
+          scrolling
         </text>
       </g>
 
       <text x="360" y="236" textAnchor="middle" className={styles.labelMono}>
-        Different tabs = separate Processes (safety) · Inside 1 tab = sibling Threads (smoothness)
+        Different sites: separate processes · Inside one tab: threads that share memory
       </text>
     </g>
   );
@@ -458,7 +586,7 @@ function UseCasesScene() {
         <rect x="34" y="54" width="202" height="176" rx="14" className={styles.roomOk} />
         <rect x="52" y="72" width="166" height="26" rx="13" className={styles.pillBgOk} />
         <text x="135" y="89" textAnchor="middle" className={styles.labelOk}>
-          PROCESSES
+          Processes
         </text>
         <text x="135" y="128" textAnchor="middle" className={styles.labelStrong}>
           Chrome Tabs
@@ -479,7 +607,7 @@ function UseCasesScene() {
         <rect x="259" y="54" width="202" height="176" rx="14" className={styles.room} />
         <rect x="277" y="72" width="166" height="26" rx="13" className={styles.pillBgPrimary} />
         <text x="360" y="89" textAnchor="middle" className={styles.labelPrimary}>
-          THREADS
+          Threads
         </text>
         <text x="360" y="128" textAnchor="middle" className={styles.labelStrong}>
           Games &amp; Video
@@ -500,7 +628,7 @@ function UseCasesScene() {
         <rect x="484" y="54" width="202" height="176" rx="14" className={styles.roomWarn} />
         <rect x="502" y="72" width="166" height="26" rx="13" className={styles.pillBgWarn} />
         <text x="585" y="89" textAnchor="middle" className={styles.labelWarn}>
-          EVENT LOOP
+          Event loop
         </text>
         <text x="585" y="128" textAnchor="middle" className={styles.labelStrong}>
           Node.js / APIs
@@ -529,8 +657,10 @@ export function StorySceneArt({ sceneId }: { sceneId: StorySceneId }) {
       return <SharingScene />;
     case "process-vs-thread-crash":
       return <CrashScene />;
-    case "process-vs-thread-race":
-      return <RaceScene />;
+    case "process-vs-thread-scheduler":
+      return <SchedulerScene />;
+    case "process-vs-thread-switch":
+      return <SwitchScene />;
     case "process-vs-thread-chrome":
       return <ChromeScene />;
     case "process-vs-thread-usecases":

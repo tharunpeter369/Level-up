@@ -1,117 +1,38 @@
 import type { StorySceneId } from "@skillforge/shared";
+import { Arrow, Box, Label } from "./story-parts.tsx";
 import styles from "./StoryPlayer.module.css";
 
-export type EventLoopStorySceneId = Extract<
-  StorySceneId,
-  | "io-blocking-wait"
-  | "io-epoll-doorbell"
-  | "io-node-event-loop"
-  | "io-libuv-pool"
-  | "io-cpu-block-trap"
->;
-
-function WorkerChip({
-  cx,
-  cy,
-  label,
-  tone = "primary",
-  pulse = false,
-}: {
-  cx: number;
-  cy: number;
-  label: string;
-  tone?: "primary" | "ok" | "bad" | "warn";
-  pulse?: boolean;
-}) {
-  const bodyClass =
-    tone === "ok"
-      ? styles.workerBodyOk
-      : tone === "bad"
-        ? styles.workerBodyBad
-        : tone === "warn"
-          ? styles.workerBodyWarn
-          : styles.workerBody;
-
-  return (
-    <g className={pulse ? styles.pulseWorker : undefined}>
-      <circle cx={cx} cy={cy} r="20" className={bodyClass} />
-      <text x={cx} y={cy} className={styles.workerText}>
-        {label}
-      </text>
-    </g>
-  );
-}
+export type EventLoopStorySceneId = Extract<StorySceneId, `io-${string}`>;
 
 function BlockingWaitScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="22" textAnchor="middle" className={styles.labelSmall}>
-        Blocking I/O: 1 chef stares at 1 boiling DB pot while everyone else waits stalled
-      </text>
-
-      {/* Left: waiting users queue */}
-      <rect x="34" y="42" width="210" height="186" rx="14" className={styles.roomBad} />
-      <text x="139" y="66" textAnchor="middle" className={styles.labelBad}>
-        Users stalled in line
-      </text>
-
-      <g className={styles.queueBob}>
-        <rect x="58" y="86" width="162" height="32" rx="8" className={styles.stackCard} />
-        <text x="139" y="106" textAnchor="middle" className={styles.labelMono}>
-          User #2 · waiting...
-        </text>
-      </g>
-      <g className={styles.queueBobDelay}>
-        <rect x="58" y="128" width="162" height="32" rx="8" className={styles.stackCard} />
-        <text x="139" y="148" textAnchor="middle" className={styles.labelMono}>
-          User #3 · waiting...
-        </text>
-      </g>
-      <g className={styles.queueBob}>
-        <rect x="58" y="170" width="162" height="32" rx="8" className={styles.stackCard} />
-        <text x="139" y="190" textAnchor="middle" className={styles.labelMono}>
-          User #4 · timeout!
-        </text>
-      </g>
-
-      {/* Right: 1 thread blocked staring at DB pot */}
-      <rect x="280" y="42" width="406" height="186" rx="14" className={styles.roomWarn} />
-      <text x="483" y="66" textAnchor="middle" className={styles.labelWarn}>
-        1 Blocking Thread (frozen waiting on I/O)
-      </text>
-
-      <WorkerChip cx={356} cy={136} label="T1" tone="warn" />
-      <text x="356" y="172" textAnchor="middle" className={styles.labelSmall}>
-        idle CPU!
-      </text>
-
-      <path d="M 380 136 L 444 136" className={styles.wireWarn} />
-      <text x="412" y="126" textAnchor="middle" className={styles.labelMono}>
-        staring
-      </text>
-
-      {/* Boiling DB pot */}
-      <rect x="444" y="96" width="212" height="82" rx="14" className={styles.roomMuted} />
-      <text x="550" y="120" textAnchor="middle" className={styles.labelStrong}>
-        User #1 DB Query
-      </text>
-      <text x="550" y="138" textAnchor="middle" className={styles.labelSmall}>
-        taking 200 ms on disk
-      </text>
-      <rect x="468" y="150" width="164" height="12" rx="6" className={styles.stackCard} />
+      <Label x={360} y={24} look="strong" text="Blocking: the thread stops until the reply comes" />
+      <Label x={20} y={78} look="strong" align="start" text="One thread" />
+      <Box x={130} y={50} w={66} h={48} tone="ok" title="ask" />
+      <rect x="196" y="50" width="420" height="48" className={styles.stackCard} />
       <rect
-        x="468"
-        y="150"
-        width="164"
-        height="12"
-        rx="6"
-        className={styles.waitBar}
-        fill="var(--warn)"
+        x="200"
+        y="54"
+        width="412"
+        height="40"
+        className={`${styles.pillBgWarn ?? ""} ${styles.waitBar ?? ""}`}
       />
-
-      <text x="483" y="210" textAnchor="middle" className={styles.labelBad}>
-        Wasted time: thread does zero work while pot boils!
-      </text>
+      <Label x={406} y={79} look="note" text="waiting for the database: 200 ms, doing nothing" />
+      <Box x={616} y={50} w={84} h={48} tone="ok" title="send" />
+      <Label x={20} y={152} look="strong" align="start" text="In the queue" />
+      <g className={styles.queueBob}>
+        <Box x={130} y={124} w={150} h={48} tone="bad" title="User 2" lines={["not started"]} />
+        <Box x={296} y={124} w={150} h={48} tone="bad" title="User 3" lines={["not started"]} />
+        <Box x={462} y={124} w={150} h={48} tone="bad" title="User 4" lines={["not started"]} />
+      </g>
+      <Label
+        x={360}
+        y={210}
+        look="note"
+        text="More threads would help, but 10,000 users would need 10,000 threads,"
+      />
+      <Label x={360} y={230} look="note" text="and almost all of them would only be waiting" />
     </g>
   );
 }
@@ -119,70 +40,35 @@ function BlockingWaitScene() {
 function EpollDoorbellScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="22" textAnchor="middle" className={styles.labelSmall}>
-        Non-blocking OS doorbell (epoll / kqueue): start 3 pots, wake ONLY when one rings
-      </text>
-
-      {/* Left: chef starting all 3 pots */}
-      <rect x="34" y="42" width="174" height="186" rx="14" className={styles.roomOk} />
-      <text x="121" y="68" textAnchor="middle" className={styles.labelOk}>
-        1 Chef (free!)
-      </text>
-      <WorkerChip cx={121} cy={126} label="T1" tone="ok" pulse />
-      <text x="121" y="164" textAnchor="middle" className={styles.labelSmall}>
-        never checks
-      </text>
-      <text x="121" y="180" textAnchor="middle" className={styles.labelSmall}>
-        empty pots
-      </text>
-      <rect x="52" y="192" width="138" height="22" rx="11" className={styles.pillBgOk} />
-      <text x="121" y="207" textAnchor="middle" className={styles.labelOk}>
-        O(ready) work!
-      </text>
-
-      {/* Center: OS doorbell */}
-      <rect x="244" y="68" width="144" height="134" rx="14" className={styles.room} />
-      <text x="316" y="94" textAnchor="middle" className={styles.labelPrimary}>
-        OS Kernel
-      </text>
-      <text x="316" y="110" textAnchor="middle" className={styles.labelMono}>
-        epoll / kqueue
-      </text>
-      <circle cx="316" cy="150" r="22" className={styles.ringBell} />
-      <circle cx="316" cy="150" r="14" className={styles.workerBodyOk} />
-      <text x="316" y="150" className={styles.workerText}>
-        ♪
-      </text>
-      <text x="316" y="190" textAnchor="middle" className={styles.labelSmall}>
-        rings #2 only!
-      </text>
-
-      {/* Wires */}
-      <path d="M 208 134 L 244 134" className={styles.wireOkDashed} />
-      <path d="M 388 134 L 444 134" className={styles.wireOkDashed} />
-
-      {/* Right: 3 DB/API pots */}
-      <rect x="444" y="42" width="242" height="186" rx="14" className={styles.roomMuted} />
-      <text x="565" y="66" textAnchor="middle" className={styles.labelStrong}>
-        3 Waiting Pots (Sockets)
-      </text>
-
-      <rect x="464" y="82" width="202" height="36" rx="8" className={styles.stackCard} />
-      <text x="565" y="104" textAnchor="middle" className={styles.labelMono}>
-        Pot #1 · still boiling (silent)
-      </text>
-
-      <g className={styles.pulseWorker}>
-        <rect x="464" y="128" width="202" height="36" rx="8" className={styles.pillBgOk} />
-        <text x="565" y="150" textAnchor="middle" className={styles.labelOk}>
-          Pot #2 · READY! Ring bell ✓
-        </text>
-      </g>
-
-      <rect x="464" y="174" width="202" height="36" rx="8" className={styles.stackCard} />
-      <text x="565" y="196" textAnchor="middle" className={styles.labelMono}>
-        Pot #3 · still boiling (silent)
-      </text>
+      <Label x={360} y={24} look="strong" text="The OS watches every connection for you" />
+      <Box
+        x={20}
+        y={82}
+        w={160}
+        h={104}
+        tone="room"
+        title="Node's main thread"
+        lines={["free to do", "other work"]}
+      />
+      <Box x={272} y={42} w={196} h={204} tone="plain" title="OS: epoll / kqueue" top />
+      <Box x={290} y={78} w={160} h={42} title="connection 1" lines={["quiet"]} />
+      <Box x={290} y={134} w={160} h={42} tone="ok" title="connection 2" lines={["data arrived"]} />
+      <rect x="284" y="128" width="172" height="54" rx="12" className={styles.ringBell} />
+      <Box x={290} y={190} w={160} h={42} title="connection 3" lines={["quiet"]} />
+      <Box
+        x={560}
+        y={112}
+        w={140}
+        h={86}
+        tone="track"
+        title="Network"
+        lines={["reply from", "the database"]}
+      />
+      <Arrow from={[556, 155]} to={[460, 155]} tone="ok" />
+      <Arrow from={[266, 155]} to={[184, 142]} tone="ok" />
+      <Label x={226} y={128} look="ok" text="2 is ready" />
+      <Label x={226} y={196} text="says nothing" />
+      <Label x={226} y={212} text="about 1 and 3" />
     </g>
   );
 }
@@ -190,63 +76,95 @@ function EpollDoorbellScene() {
 function NodeEventLoopScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="22" textAnchor="middle" className={styles.labelSmall}>
-        Node.js model: 1 Main JS Thread juggles thousands of waiting sockets with tiny RAM
-      </text>
-
-      <rect x="38" y="36" width="644" height="200" rx="18" className={styles.room} />
-      <text x="62" y="62" className={styles.labelStrong}>
-        1 NODE.JS PROCESS
-      </text>
-      <text x="658" y="62" textAnchor="end" className={styles.labelOk}>
-        ~tens of MB for 10,000 idle sockets
-      </text>
-
-      {/* Left: Spinning Event Loop */}
-      <circle cx="204" cy="144" r="56" className={styles.heapTable} />
-      <g className={styles.spinLoop}>
-        <circle
-          cx="204"
-          cy="144"
-          r="56"
-          fill="none"
-          stroke="var(--primary)"
-          strokeWidth="4"
-          strokeDasharray="44 132"
+      <Label
+        x={360}
+        y={24}
+        look="strong"
+        text="The event loop: the same three steps, again and again"
+      />
+      <Box
+        x={24}
+        y={60}
+        w={200}
+        h={76}
+        tone="heap"
+        title="1 · Is anything ready?"
+        lines={["replies, timers, new users"]}
+      />
+      <Arrow from={[228, 98]} to={[256, 98]} />
+      <Box
+        x={260}
+        y={60}
+        w={200}
+        h={76}
+        tone="room"
+        title="2 · Run your function"
+        lines={["one at a time, to the end"]}
+      />
+      <Arrow from={[464, 98]} to={[492, 98]} />
+      <Box
+        x={496}
+        y={60}
+        w={200}
+        h={76}
+        tone="ok"
+        title="3 · Start slow jobs"
+        lines={["hand them over, do not wait"]}
+      />
+      <path d="M 596 140 V 168 H 124 V 146" className={styles.wireDashed} />
+      <path d="M124 140l-6 9h12z" className={styles.arrowHead} />
+      <Label x={360} y={162} text="then look again" />
+      <g className={styles.cardPop2}>
+        <Box
+          x={60}
+          y={190}
+          w={180}
+          h={48}
+          tone="card"
+          title="User 1"
+          lines={["waiting for the database"]}
         />
       </g>
-      <WorkerChip cx={204} cy={136} label="JS" tone="primary" pulse />
-      <text x="204" y="170" textAnchor="middle" className={styles.labelPrimary}>
-        Event Loop
-      </text>
-      <text x="204" y="218" textAnchor="middle" className={styles.labelSmall}>
-        1 Main JS Thread (runs callbacks)
-      </text>
+      <g className={styles.cardPop3}>
+        <Box x={270} y={190} w={180} h={48} tone="ok" title="User 2" lines={["being served now"]} />
+        <Box
+          x={480}
+          y={190}
+          w={180}
+          h={48}
+          tone="card"
+          title="User 3"
+          lines={["waiting for another API"]}
+        />
+      </g>
+    </g>
+  );
+}
 
-      {/* Arrow to kernel queue */}
-      <path d="M 272 144 L 348 144" className={styles.wireOkDashed} />
-      <polygon points="348,144 339,139 339,149" fill="var(--ok)" />
-      <text x="310" y="132" textAnchor="middle" className={styles.labelMono}>
-        ready fds
-      </text>
-
-      {/* Right: Thousands of sockets inside OS */}
-      <rect x="348" y="82" width="308" height="122" rx="14" className={styles.roomOk} />
-      <text x="502" y="106" textAnchor="middle" className={styles.labelOk}>
-        10,000 Waiting Sockets (epoll / kqueue)
-      </text>
-      <rect x="370" y="120" width="124" height="30" rx="8" className={styles.pillBgPrimary} />
-      <text x="432" y="139" textAnchor="middle" className={styles.labelMono}>
-        Postgres queries
-      </text>
-      <rect x="508" y="120" width="124" height="30" rx="8" className={styles.pillBgPrimary} />
-      <text x="570" y="139" textAnchor="middle" className={styles.labelMono}>
-        HTTP / Redis APIs
-      </text>
-      <rect x="370" y="160" width="262" height="30" rx="8" className={styles.stackCard} />
-      <text x="501" y="179" textAnchor="middle" className={styles.labelSmall}>
-        Zero 8 MB idle thread stacks per user!
-      </text>
+function StartTogetherScene() {
+  return (
+    <g className={styles.sceneEnter}>
+      <Label x={24} y={28} look="strong" align="start" text="One await after another" />
+      <Label x={696} y={28} look="bad" align="end" text="3 seconds" />
+      <g className={styles.cardPop1}>
+        <Box x={24} y={42} w={220} h={38} tone="warn" title="user: 1 s" />
+      </g>
+      <g className={styles.cardPop2}>
+        <Box x={250} y={42} w={220} h={38} tone="warn" title="orders: 1 s" />
+      </g>
+      <g className={styles.cardPop3}>
+        <Box x={476} y={42} w={220} h={38} tone="warn" title="messages: 1 s" />
+      </g>
+      <line x1="24" y1="100" x2="696" y2="100" className={styles.wire} />
+      <Label x={24} y={128} look="strong" align="start" text="All started together: Promise.all" />
+      <Label x={696} y={128} look="ok" align="end" text="1 second" />
+      <g className={styles.cardPop1}>
+        <Box x={24} y={140} w={220} h={32} tone="ok" title="user: 1 s" />
+        <Box x={24} y={176} w={220} h={32} tone="ok" title="orders: 1 s" />
+        <Box x={24} y={212} w={220} h={32} tone="ok" title="messages: 1 s" />
+      </g>
+      <Label x={470} y={180} look="note" text="No extra thread was needed." />
+      <Label x={470} y={200} look="note" text="The three waits simply overlap." />
     </g>
   );
 }
@@ -254,75 +172,59 @@ function NodeEventLoopScene() {
 function LibuvPoolScene() {
   return (
     <g className={styles.sceneEnter}>
-      <text x="360" y="22" textAnchor="middle" className={styles.labelSmall}>
-        Hidden helper team inside Node.js: 4 sibling libuv threads handle slow disk/crypto work
-      </text>
-
-      <rect x="34" y="38" width="652" height="198" rx="18" className={styles.room} />
-      <text x="58" y="64" className={styles.labelStrong}>
-        SAME NODE.JS PROCESS (1 Event Loop + 4 libuv siblings)
-      </text>
-
-      {/* Main JS Thread box */}
-      <rect x="58" y="84" width="194" height="130" rx="14" className={styles.roomMuted} />
-      <WorkerChip cx={155} cy={128} label="JS" tone="primary" pulse />
-      <text x="155" y="166" textAnchor="middle" className={styles.labelPrimary}>
-        Main JS Thread
-      </text>
-      <text x="155" y="184" textAnchor="middle" className={styles.labelSmall}>
-        stays free for HTTP
-      </text>
-      <text x="155" y="200" textAnchor="middle" className={styles.labelMono}>
-        TCP/HTTP → OS epoll
-      </text>
-
-      {/* Offload arrows */}
-      <path d="M 252 132 L 326 132" className={styles.wireDashed} />
-      <polygon points="326,132 317,127 317,137" fill="var(--primary)" />
-      <text x="289" y="122" textAnchor="middle" className={styles.labelMono}>
-        offload
-      </text>
-
-      <path d="M 326 168 L 252 168" className={styles.wireOkDashed} />
-      <polygon points="252,168 261,163 261,173" fill="var(--ok)" />
-      <text x="289" y="186" textAnchor="middle" className={styles.labelOk}>
-        done cb
-      </text>
-
-      {/* Right: Hidden 4-thread libuv pool */}
-      <rect x="326" y="84" width="336" height="130" rx="14" className={styles.heapTable} />
-      <text x="494" y="106" textAnchor="middle" className={styles.labelPrimary}>
-        libuv Thread Pool (default size = 4)
-      </text>
-
-      <g className={styles.cardPop1}>
-        <WorkerChip cx={380} cy={146} label="L1" tone="ok" pulse />
-        <text x="380" y="182" textAnchor="middle" className={styles.labelMono}>
-          fs.read
-        </text>
-      </g>
-      <g className={styles.cardPop2}>
-        <WorkerChip cx={456} cy={146} label="L2" tone="ok" pulse />
-        <text x="456" y="182" textAnchor="middle" className={styles.labelMono}>
-          crypto
-        </text>
-      </g>
-      <g className={styles.cardPop3}>
-        <WorkerChip cx={532} cy={146} label="L3" tone="ok" pulse />
-        <text x="532" y="182" textAnchor="middle" className={styles.labelMono}>
-          dns.lookup
-        </text>
-      </g>
-      <g className={styles.cardPop3}>
-        <WorkerChip cx={608} cy={146} label="L4" tone="ok" pulse />
-        <text x="608" y="182" textAnchor="middle" className={styles.labelMono}>
-          zlib zip
-        </text>
-      </g>
-
-      <text x="494" y="204" textAnchor="middle" className={styles.labelSmall}>
-        Tunable via UV_THREADPOOL_SIZE (max 1024)
-      </text>
+      <Label
+        x={360}
+        y={24}
+        look="strong"
+        text="8 password hashes at the same moment, 4 helper threads"
+      />
+      <Box x={20} y={82} w={150} h={104} tone="room" title="Main thread" lines={["stays free"]} />
+      <Box x={236} y={42} w={228} h={204} tone="plain" title="libuv's pool: 4 threads" top />
+      <Arrow from={[174, 134]} to={[232, 134]} />
+      <Box
+        x={520}
+        y={42}
+        w={180}
+        h={96}
+        tone="ok"
+        title="hash 1 to 4"
+        lines={["done after 250 ms"]}
+      />
+      <Box
+        x={520}
+        y={150}
+        w={180}
+        h={96}
+        tone="warn"
+        title="hash 5 to 8"
+        lines={["had to queue:", "done after 500 ms"]}
+      />
+      <Arrow from={[468, 100]} to={[516, 90]} tone="ok" />
+      <Arrow from={[468, 190]} to={[516, 198]} />
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i}>
+          <g className={styles.turnA}>
+            <Box
+              x={256}
+              y={76 + i * 41}
+              w={188}
+              h={34}
+              tone="ok"
+              title={`helper ${String(i + 1)}: hash ${String(i + 1)}`}
+            />
+          </g>
+          <g className={styles.turnB}>
+            <Box
+              x={256}
+              y={76 + i * 41}
+              w={188}
+              h={34}
+              tone="warn"
+              title={`helper ${String(i + 1)}: hash ${String(i + 5)}`}
+            />
+          </g>
+        </g>
+      ))}
     </g>
   );
 }
@@ -330,67 +232,26 @@ function LibuvPoolScene() {
 function CpuBlockTrapScene() {
   return (
     <g className={styles.sceneEnter}>
-      {/* Left: Heavy CPU blocks main thread */}
-      <rect x="28" y="24" width="318" height="212" rx="16" className={styles.roomBad} />
-      <rect x="36" y="32" width="302" height="196" rx="12" className={styles.blastRing} />
-      <text x="187" y="50" textAnchor="middle" className={styles.labelBad}>
-        TRAP: Heavy CPU on Main Thread
-      </text>
-
-      <rect x="64" y="70" width="246" height="58" rx="12" className={styles.workerBodyBad} />
-      <text x="187" y="94" textAnchor="middle" className={styles.workerText}>
-        Huge JSON.parse / Image resize
-      </text>
-      <text x="187" y="114" textAnchor="middle" className={styles.workerText}>
-        Blocks loop for 800 ms!
-      </text>
-
-      <rect x="64" y="142" width="76" height="36" rx="8" className={styles.pillBgBad} />
-      <text x="102" y="164" textAnchor="middle" className={styles.labelBad}>
-        U1 frozen
-      </text>
-      <rect x="149" y="142" width="76" height="36" rx="8" className={styles.pillBgBad} />
-      <text x="187" y="164" textAnchor="middle" className={styles.labelBad}>
-        U2 frozen
-      </text>
-      <rect x="234" y="142" width="76" height="36" rx="8" className={styles.pillBgBad} />
-      <text x="272" y="164" textAnchor="middle" className={styles.labelBad}>
-        U3 frozen
-      </text>
-
-      <text x="187" y="212" textAnchor="middle" className={styles.labelMono}>
-        1 CPU task stalls ALL waiting users
-      </text>
-
-      {/* Right: Fix with worker_threads */}
-      <rect x="374" y="24" width="318" height="212" rx="16" className={styles.roomOk} />
-      <text x="533" y="50" textAnchor="middle" className={styles.labelOk}>
-        FIX: Offload to worker_threads
-      </text>
-
-      <rect x="406" y="70" width="122" height="106" rx="12" className={styles.roomMuted} />
-      <WorkerChip cx={467} cy={106} label="JS" tone="ok" pulse />
-      <text x="467" y="142" textAnchor="middle" className={styles.labelOk}>
-        Loop free!
-      </text>
-      <text x="467" y="158" textAnchor="middle" className={styles.labelSmall}>
-        U1 U2 U3 fast
-      </text>
-
-      <path d="M 528 122 L 560 122" className={styles.wireOkDashed} />
-
-      <rect x="560" y="70" width="102" height="106" rx="12" className={styles.heapTable} />
-      <WorkerChip cx={611} cy={106} label="W1" tone="primary" pulse />
-      <text x="611" y="142" textAnchor="middle" className={styles.labelPrimary}>
-        CPU work
-      </text>
-      <text x="611" y="158" textAnchor="middle" className={styles.labelSmall}>
-        other core
-      </text>
-
-      <text x="533" y="212" textAnchor="middle" className={styles.labelMono}>
-        Size pool to os.cpus().length!
-      </text>
+      <Label x={24} y={28} look="strong" align="start" text="Heavy work on the main thread" />
+      <Box
+        x={24}
+        y={42}
+        w={450}
+        h={42}
+        tone="bad"
+        title="resize a big photo: 1,000 ms, nothing else can run"
+      />
+      <Box x={482} y={42} w={102} h={42} tone="warn" title="user 2" lines={["waited"]} />
+      <Box x={592} y={42} w={104} h={42} tone="warn" title="user 3" lines={["waited"]} />
+      <line x1="24" y1="104" x2="696" y2="104" className={styles.wire} />
+      <Label x={24} y={134} look="strong" align="start" text="Heavy work in a worker thread" />
+      <Label x={24} y={166} look="note" align="start" text="main thread" />
+      <Box x={120} y={146} w={140} h={36} tone="ok" title="user 2" />
+      <Box x={268} y={146} w={140} h={36} tone="ok" title="user 3" />
+      <Box x={416} y={146} w={140} h={36} tone="ok" title="user 4" />
+      <Label x={24} y={218} look="note" align="start" text="worker" />
+      <Box x={120} y={196} w={436} h={38} tone="room" title="resize a big photo" />
+      <Label x={630} y={194} look="ok" text="nobody waits" />
     </g>
   );
 }
@@ -403,6 +264,8 @@ export function EventLoopSceneArt({ sceneId }: { sceneId: EventLoopStorySceneId 
       return <EpollDoorbellScene />;
     case "io-node-event-loop":
       return <NodeEventLoopScene />;
+    case "io-start-together":
+      return <StartTogetherScene />;
     case "io-libuv-pool":
       return <LibuvPoolScene />;
     case "io-cpu-block-trap":

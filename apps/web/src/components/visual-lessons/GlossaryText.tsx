@@ -9,6 +9,9 @@ export interface InlineGlossaryEntry {
   plain: string;
 }
 
+// A browser may start a new line after a button, which would leave a lone "." on that line.
+const TRAILING_PUNCTUATION = /^[.,;:!?)]+/;
+
 interface TextSegment {
   text: string;
   entry?: InlineGlossaryEntry;
@@ -16,6 +19,25 @@ interface TextSegment {
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+interface EntryForm {
+  clean: string;
+  key: string;
+}
+
+// The same entries are used for every paragraph of a lesson, so their search forms are made once.
+const formsByEntry = new WeakMap<InlineGlossaryEntry, readonly EntryForm[]>();
+
+function getForms(entry: InlineGlossaryEntry): readonly EntryForm[] {
+  const known = formsByEntry.get(entry);
+  if (known) return known;
+  const forms = [entry.term, ...(entry.aliases ?? [])]
+    .map((form) => form.trim())
+    .filter((clean) => clean.length >= 2)
+    .map((clean) => ({ clean, key: clean.toLowerCase() }));
+  formsByEntry.set(entry, forms);
+  return forms;
 }
 
 /**
@@ -31,14 +53,13 @@ export function splitGlossarySegments(
 
   const lookup = new Map<string, InlineGlossaryEntry>();
   const forms: string[] = [];
+  const lowerText = text.toLowerCase();
 
   for (const entry of entries) {
-    const candidates = [entry.term, ...(entry.aliases ?? [])];
-    for (const form of candidates) {
-      const clean = form.trim();
-      if (clean.length < 2) continue;
-      const key = clean.toLowerCase();
-      if (!lookup.has(key)) {
+    for (const { clean, key } of getForms(entry)) {
+      // Most of the glossary is not in this text. Skipping it here keeps the pattern below small;
+      // one pattern with every glossary word made a lesson take over a second to draw.
+      if (lowerText.includes(key) && !lookup.has(key)) {
         lookup.set(key, entry);
         forms.push(clean);
       }
@@ -78,6 +99,24 @@ export function splitGlossarySegments(
 }
 
 /**
+ * For several pieces of text in one box: gives each piece only the terms that no earlier piece
+ * has used, so a word is underlined once per box instead of once per paragraph.
+ */
+export function glossaryPerPiece(
+  texts: readonly string[],
+  entries: readonly InlineGlossaryEntry[],
+): InlineGlossaryEntry[][] {
+  const seen = new Set<string>();
+  return texts.map((text) => {
+    const remaining = entries.filter((entry) => !seen.has(entry.term));
+    for (const { entry } of splitGlossarySegments(text, remaining)) {
+      if (entry) seen.add(entry.term);
+    }
+    return remaining;
+  });
+}
+
+/**
  * Renders prose with subtle dotted underlines on technical terms.
  * Clicking/tapping (or pressing Enter/Space) reveals a tiny plain-English definition right inline.
  */
@@ -99,31 +138,39 @@ export function GlossaryText({
     <>
       {segments.map((seg, idx) => {
         if (!seg.entry) {
-          return <span key={`t-${String(idx)}`}>{seg.text}</span>;
+          // Punctuation right after a term is drawn with that term (see below).
+          const text = segments[idx - 1]?.entry
+            ? seg.text.replace(TRAILING_PUNCTUATION, "")
+            : seg.text;
+          return <span key={`t-${String(idx)}`}>{text}</span>;
         }
         const entry = seg.entry;
         const key = `${entry.term}-${String(idx)}`;
         const isOpen = openKey === key;
+        const punctuation = TRAILING_PUNCTUATION.exec(segments[idx + 1]?.text ?? "")?.[0];
 
         return (
           <span key={key} className={styles.termWrap}>
-            <button
-              type="button"
-              className={styles.termBtn}
-              aria-expanded={isOpen}
-              title={`Tap to explain "${entry.term}"`}
-              onClick={() => {
-                setOpenKey((curr) => (curr === key ? null : key));
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && isOpen) {
-                  event.stopPropagation();
-                  setOpenKey(null);
-                }
-              }}
-            >
-              {seg.text}
-            </button>
+            <span className={styles.noBreak}>
+              <button
+                type="button"
+                className={styles.termBtn}
+                aria-expanded={isOpen}
+                title={`Tap to explain "${entry.term}"`}
+                onClick={() => {
+                  setOpenKey((curr) => (curr === key ? null : key));
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && isOpen) {
+                    event.stopPropagation();
+                    setOpenKey(null);
+                  }
+                }}
+              >
+                {seg.text}
+              </button>
+              {punctuation}
+            </span>
             {isOpen ? (
               <span className={styles.popover} role="note">
                 <strong className={styles.popoverTerm}>{entry.term}:</strong>

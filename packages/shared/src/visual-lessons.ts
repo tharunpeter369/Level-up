@@ -298,12 +298,15 @@ export const StorySceneIdSchema = z.enum([
   "process-vs-thread-workers",
   "process-vs-thread-sharing",
   "process-vs-thread-crash",
-  "process-vs-thread-race",
+  "process-vs-thread-scheduler",
+  "process-vs-thread-switch",
   "process-vs-thread-chrome",
   "process-vs-thread-usecases",
   "memory-stack-heap-intro",
-  "memory-virtual-map",
+  "memory-function-returns",
   "memory-gc-sweep",
+  "memory-virtual-map",
+  "memory-paging",
   "memory-overflow-vs-leak",
   "memory-real-app",
   "concurrency-race-clash",
@@ -311,11 +314,131 @@ export const StorySceneIdSchema = z.enum([
   "concurrency-semaphore",
   "concurrency-deadlock-freeze",
   "concurrency-lock-order-fix",
+  "concurrency-two-servers",
   "io-blocking-wait",
   "io-epoll-doorbell",
   "io-node-event-loop",
+  "io-start-together",
   "io-libuv-pool",
   "io-cpu-block-trap",
+  "files-system-call",
+  "files-page-cache",
+  "files-write-later",
+  "files-power-cut",
+  "files-many-small-writes",
+  "dns-name-to-address",
+  "dns-nearby-copies",
+  "dns-walk",
+  "dns-ttl",
+  "dns-move-server",
+  "tcp-packets",
+  "tcp-handshake",
+  "tcp-resend",
+  "tcp-vs-udp",
+  "tcp-reuse-connection",
+  "tls-open-wifi",
+  "tls-id-check",
+  "tls-shared-key",
+  "tls-handshake",
+  "tls-cert-fails",
+  "http-request-reply",
+  "http-status-families",
+  "http-browser-cache",
+  "http-shared-cache-leak",
+  "http-versions",
+  "live-problem",
+  "live-long-polling",
+  "live-sse",
+  "live-websocket",
+  "live-two-servers",
+  "cors-same-origin",
+  "cors-evil-page",
+  "cors-blocked-reply",
+  "cors-preflight",
+  "cors-cookie-flags",
+  "url-parts",
+  "url-find-and-connect",
+  "url-request",
+  "url-render",
+  "url-timeline",
+  "url-second-visit",
+  "proxy-two-sides",
+  "proxy-front-desk",
+  "proxy-distance",
+  "proxy-first-visitor",
+  "proxy-slow-start",
+  "sql-join",
+  "sql-left-join",
+  "sql-group-by",
+  "sql-window",
+  "sql-cte-steps",
+  "sql-null-trap",
+  "index-full-scan",
+  "index-tree-walk",
+  "index-composite-order",
+  "index-covering",
+  "index-not-used",
+  "txn-all-or-nothing",
+  "txn-dirty-read",
+  "txn-snapshot",
+  "txn-lost-update",
+  "txn-write-skew",
+  "norm-copies",
+  "norm-split",
+  "norm-join-cost",
+  "norm-denormalize",
+  "norm-snapshot",
+  "lock-last-ticket",
+  "lock-for-update",
+  "lock-version",
+  "lock-deadlock",
+  "lock-skip-locked",
+  "migrate-two-versions",
+  "migrate-expand",
+  "migrate-backfill",
+  "migrate-lock-queue",
+  "migrate-contract",
+  "storage-btree-write",
+  "storage-lsm-write",
+  "storage-wal-crash",
+  "storage-mvcc-versions",
+  "storage-vacuum",
+  "plan-choices",
+  "plan-read-tree",
+  "plan-bad-estimate",
+  "plan-join-ways",
+  "plan-sort-spill",
+  "cap-split",
+  "cap-refuse",
+  "cap-answer",
+  "cap-normal-day",
+  "cap-read-your-writes",
+  "replica-copies",
+  "replica-lag",
+  "replica-failover",
+  "replica-shards",
+  "replica-hot-shard",
+  "replica-ring",
+  "retry-lost-reply",
+  "retry-key",
+  "retry-in-progress",
+  "retry-storm",
+  "retry-queue",
+  "raft-clocks",
+  "raft-election",
+  "raft-majority",
+  "raft-split",
+  "raft-fencing",
+  "latency-ladder",
+  "latency-round-trips",
+  "latency-parallel",
+  "latency-distance",
+  "latency-p99",
+  "cache-levels",
+  "cache-line-tray",
+  "cache-array-vs-list",
+  "cache-row-vs-column",
+  "cache-false-sharing",
 ]);
 export type StorySceneId = z.infer<typeof StorySceneIdSchema>;
 
@@ -448,12 +571,62 @@ export const LessonPatternDrillItemSchema = z
   });
 export type LessonPatternDrillItem = z.infer<typeof LessonPatternDrillItemSchema>;
 
+/** Small lookup table inside a lesson, e.g. "In the restaurant" next to "In the computer". */
+export const LessonTableSchema = z
+  .object({
+    columns: z.array(z.string().min(1)).min(2).max(4),
+    rows: z.array(z.array(z.string().min(1))).min(1),
+  })
+  .superRefine((table, ctx) => {
+    table.rows.forEach((row, rowIndex) => {
+      if (row.length !== table.columns.length) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Row ${String(rowIndex + 1)} must have ${String(table.columns.length)} cells`,
+          path: ["rows", rowIndex],
+        });
+      }
+    });
+  });
+export type LessonTable = z.infer<typeof LessonTableSchema>;
+
+/**
+ * One extra idea on the Learn tab, for topics that teach more than one concept.
+ * Shown in this order: body, code, table, points. Numbered points are steps, so they come before
+ * the table. A blank line in `body` starts a new paragraph.
+ */
+export const LessonSectionSchema = z.object({
+  heading: z.string().min(1),
+  body: z.string().min(1),
+  code: LessonCodeExampleSchema.optional(),
+  table: LessonTableSchema.optional(),
+  points: z.array(z.string().min(1)).min(1).optional(),
+  /** Number the points when their order matters. */
+  numbered: z.boolean().optional(),
+});
+export type LessonSection = z.infer<typeof LessonSectionSchema>;
+
+/**
+ * One moment at work when the topic matters: what you see in a real product, what that should make
+ * you think, and what to do about it.
+ */
+export const LessonRealWorkSchema = z.object({
+  situation: z.string().min(1),
+  notice: z.string().min(1),
+  think: z.string().min(1),
+  act: z.string().min(1),
+});
+export type LessonRealWork = z.infer<typeof LessonRealWorkSchema>;
+
 export const LessonTranslationSchema = z.object({
   category: z.string().min(1).optional(),
   oneLiner: z.string().min(1),
   whatIsIt: z.string().min(1),
   whyItMatters: z.string().min(1),
   analogy: z.string().min(1),
+  analogyTable: LessonTableSchema.optional(),
+  sections: z.array(LessonSectionSchema).min(1).optional(),
+  realWork: z.array(LessonRealWorkSchema).min(1).optional(),
   realWorldUse: z.string().min(1).optional(),
   thinkFirst: z.array(LessonDecisionItemSchema).min(1).optional(),
   howItWorks: z.array(z.string().min(1)).min(1),
@@ -478,6 +651,9 @@ export type LessonTranslations = z.infer<typeof LessonTranslationsSchema>;
 export const LessonGuideSchema = z.object({
   whatIsIt: z.string().min(1),
   whyItMatters: z.string().min(1),
+  analogyTable: LessonTableSchema.optional(),
+  sections: z.array(LessonSectionSchema).min(1).optional(),
+  realWork: z.array(LessonRealWorkSchema).min(1).optional(),
   thinkFirst: z.array(LessonDecisionItemSchema).min(1).optional(),
   howItWorks: z.array(z.string().min(1)).min(1),
   wordsToKnow: z.array(LessonGlossaryItemSchema).optional(),
@@ -494,11 +670,19 @@ export const LessonGuideSchema = z.object({
 });
 export type LessonGuide = z.infer<typeof LessonGuideSchema>;
 
+export const StudyCardPrerequisiteSchema = z.object({
+  moduleNumber: z.number().int().positive(),
+  slug: z.string().min(1),
+  label: z.string().min(1),
+});
+export type StudyCardPrerequisite = z.infer<typeof StudyCardPrerequisiteSchema>;
+
 export const StudyCardSchema = z.object({
   moduleNumber: z.number().int().positive(),
   slug: z.string().min(1),
   title: z.string().min(1),
   category: z.string().min(1).optional(),
+  prerequisites: z.array(StudyCardPrerequisiteSchema).optional(),
   oneLiner: z.string().min(1),
   analogy: z.string().min(1),
   whenToUse: z.string().min(1),

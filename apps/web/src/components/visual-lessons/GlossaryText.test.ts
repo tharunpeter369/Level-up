@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SHARED_GLOSSARY } from "../../content/glossary.ts";
-import { splitGlossarySegments } from "./GlossaryText.tsx";
+import { glossaryPerPiece, splitGlossarySegments } from "./GlossaryText.tsx";
 
 describe("GlossaryText inline matching", () => {
   const entries = SHARED_GLOSSARY.map((g) => ({
@@ -31,5 +31,17 @@ describe("GlossaryText inline matching", () => {
     const matchedTerms = segs.filter((s) => s.entry).map((s) => s.entry?.term);
     expect(matchedTerms).toContain("wait()");
     expect(matchedTerms).toContain("os.cpus().length");
+  });
+
+  it("underlines a term once across several pieces of text", () => {
+    const entries = [
+      { term: "thread", aliases: ["threads"], plain: "a worker" },
+      { term: "heap", plain: "shared memory" },
+    ];
+    const terms = glossaryPerPiece(["A thread runs.", "Two threads share the heap."], entries);
+    expect(terms.map((list) => list.map((entry) => entry.term))).toEqual([
+      ["thread", "heap"],
+      ["heap"],
+    ]);
   });
 });

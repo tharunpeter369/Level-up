@@ -69,7 +69,9 @@
 
   /* Reading measure */
   --reading-max-width: 65ch;
+  --reading-lead-width: 80ch;
   --reading-line-height: 1.65;
+  --text-reading: 1rem;
 
   /* Comfortable target size for keyboard, mouse or touch */
   --control-height: 2.5rem;
