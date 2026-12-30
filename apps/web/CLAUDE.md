@@ -28,17 +28,26 @@ src/
     describe-status.ts  ApiStatus → footer sentence (names the fixing command in development only)
     navigation.ts     NAV_ITEMS, isCurrentSection
     format-elapsed.ts seconds → "12:05" / "1:02:05"
+    lesson-text.ts    splits lesson strings into short paragraphs and bold bullet titles
+    smart-search.ts   zero-dependency ranked fuzzy search (Damerau-Levenshtein typos, synonyms, subsequences)
   components/         one component + its .module.css each
-    AppShell          frame of every page: skip link, nav, timer, content, status footer
+    AppShell          frame of every page: pinned rail, pinned TopBar, scrolling main canvas, pinned status footer
+    TopBar            client; fixed top bar with circular Back button, breadcrumb, centered GlobalSearch, and + Log problem
+    GlobalSearch      client; Cmd/Ctrl+K (and "/") typo-tolerant combobox search dropdown with keyboard navigation
+    SearchData        async server component feeding live syllabus topics + Study Cards into GlobalSearch
     NavLinks          client; sidebar on desktop, bottom bar on phones
     ActiveTimer       async server component in the rail, loads GET /study-sessions/current
     TimerIndicator    client; idle, or ticking ember link to /sessions (click opens Stop)
     SystemStatus      async server component in the footer, inside Suspense
     PageHeader, EmptyState, Button, ButtonLink (link that looks like a button), TextField, Badge
     ConfirmButton     client; a delete button that asks first, in place
-    visual-lessons/   TopicStudyCard (Warm Paper toggle), PlayerShell, ArrayStepPlayer, FlowStepPlayer, ComparePlayer, VisualLessonPlayer
+    visual-lessons/   TopicStudyCard (Warm Paper toggle), GlossaryText (tap-to-explain inline terms), LessonProse (paragraphs, two-column text, bullets, tables, sections, real-work cards), StoryPlayer (pauses on questions; + one scene file per lesson. Operating Systems: ProcessThreadStory, MemoryStory, ConcurrencyStory, EventLoopStory, FileSystemStory. Networking: DnsStory, TcpStory, TlsStory, HttpStory, RealtimeStory, CorsStory, UrlStory, ProxyStory. Databases: SqlStory, IndexStory, TransactionStory, NormalizationStory, RowLockStory, MigrationStory, StorageStory, PlannerStory. Distributed systems: CapStory, ReplicationStory, RetryStory, RaftStory. Hardware: LatencyStory, CpuCacheStory. story-parts = shared SVG Box/Arrow/Label, plus Lanes/Step/Message for "who sends what to whom" pictures), PlayerShell, ArrayStepPlayer, FlowStepPlayer, ComparePlayer, VisualLessonPlayer
   content/
-    visual-lessons.ts validated 5 pilot SVG visual lessons + Module 2.2 Core Study Cards
+    glossary.ts       shared cross-lesson EN/ML glossary powering GlossaryText popovers across all 3 tabs
+    visual-lessons.ts validated visual lessons + Study Cards index (wires modules/* + Module 2.2 Core cards)
+    modules/
+      module-1/       Module 1 (CS Fundamentals): one file per lesson, 01-processes-vs-threads.ts to 27-cpu-caches.ts (EN + ML);
+                      index.ts exports MODULE_1_CARDS in syllabus order. New lesson: add a file, list it in index.ts
   app/
     globals.css       design tokens (light/dark + scoped Warm Paper reading mode) + base styles
     layout.tsx        fonts (next/font), metadata title template, AppShell
@@ -48,7 +57,7 @@ src/
       ProblemForm     client; used by both "log" and "edit"
       PatternPicker   client; searchable combobox with 1-3 chips, Arrow keys + Enter + Backspace
     sessions/         live timer, manual entry, Mon-Sun week groups (TopicPicker combobox)
-    syllabus/         collapsible modules, URL filters, inline TopicStatusSelect
+    syllabus/         collapsible modules, URL filters, inline TopicStatusSelect, SyllabusListState (remembers open modules & scroll)
     modules/[id]/     Done-when checklist (DoneWhenChecklist)
     topics/[id]/      status, Start timer button, TopicStudyCard (when authored), TopicNoteEditor (+ safe TopicNotePreview), SessionRow list, linked problems
     page.tsx          home dashboard (DASH-1..6), styled by dashboard.module.css
@@ -73,6 +82,7 @@ src/
 - `AGENTS.md` is generated and re-added by `next dev` (same advice, for other AI tools). Commit it as-is; don't edit it.
 - Env: don't use `node --env-file` for Next (it forwards flags via NODE_OPTIONS, where that flag isn't allowed); the root `.env` is loaded in `next.config.ts`.
 - Only `NEXT_PUBLIC_*` variables reach the browser; never put secrets there.
+- `visual-lessons.test.ts` reads the real syllabus with the parser from `packages/syllabus` (relative import, tests only). The app gets topics from the API, never from that package.
 - Relative imports use `.ts`/`.tsx` extensions like the rest of the repo.
 - Lint: `@next/eslint-plugin-next` (core-web-vitals) + `eslint-plugin-react-hooks`; warnings fail lint.
 - `next/font` downloads IBM Plex from Google at build time, so the first build needs internet.

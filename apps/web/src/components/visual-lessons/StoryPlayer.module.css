@@ -1,0 +1,919 @@
+.player {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  transition:
+    background-color var(--motion-lesson),
+    border-color var(--motion-lesson),
+    color var(--motion-lesson);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.headerText {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.eyebrowRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.kindBadge {
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.goal {
+  max-width: var(--reading-lead-width);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.timeReadout {
+  color: var(--muted);
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Segmented 30-second video timeline */
+.timeline {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.progressSegments {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.segmentTrack {
+  height: 0.375rem;
+  border-radius: var(--radius-full);
+  background: var(--sunken);
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.segmentFill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  transition: width 120ms linear;
+}
+
+.chapterRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chapterBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.chapterBtn:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.chapterBtn[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+  font-weight: 600;
+}
+
+/* Animated SVG stage */
+.stage {
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow-x: auto;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  max-width: 46rem;
+  max-height: 17.5rem;
+  height: auto;
+  margin-inline: auto;
+}
+
+/* Caption & metrics */
+.captionBox {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--bg);
+  border-left: 3px solid var(--primary);
+}
+
+.captionBadge {
+  color: var(--primary);
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.caption {
+  color: var(--ink);
+  font-size: var(--text-reading);
+  line-height: var(--reading-line-height);
+}
+
+.controlsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kbdHint {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.kbdHint kbd {
+  padding: 0.125rem var(--space-1);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+}
+
+/* Inline predict prompt */
+.predictBox {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px dashed var(--control-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.predictPrompt {
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.predictOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.predictBtn {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.predictBtn[data-tone="ok"] {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.predictBtn[data-tone="warn"] {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.predictFeedback {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+}
+
+.predictFeedback[data-tone="ok"] {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.predictFeedback[data-tone="warn"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* SVG semantic styles (tokens only — works across Light, Dark, and Warm Paper) */
+.room {
+  fill: var(--surface);
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+
+.roomMuted {
+  fill: var(--surface);
+  stroke: var(--control-line);
+  stroke-width: 2;
+}
+
+.roomOk {
+  fill: var(--ok-soft);
+  stroke: var(--ok);
+  stroke-width: 2.5;
+}
+
+.roomBad {
+  fill: var(--bad-soft);
+  stroke: var(--bad);
+  stroke-width: 2.5;
+}
+
+.roomWarn {
+  fill: var(--warn-soft);
+  stroke: var(--warn);
+  stroke-width: 2.5;
+}
+
+.heapTable {
+  fill: var(--primary-soft);
+  stroke: var(--primary);
+  stroke-width: 1.75;
+  stroke-dasharray: 6 4;
+}
+
+.stackCard {
+  fill: var(--sunken);
+  stroke: var(--control-line);
+  stroke-width: 1.25;
+}
+
+.workerBody {
+  fill: var(--primary);
+}
+
+.workerBodyOk {
+  fill: var(--ok);
+}
+
+.workerBodyBad {
+  fill: var(--bad);
+}
+
+.workerBodyWarn {
+  fill: var(--warn);
+}
+
+/* SVG user-space font sizes (px maps 1:1 to viewBox="0 0 720 260" units so labels never overflow boxes when browser root font-size changes). */
+/* Diagram text uses the body font: the heading font draws every 0 with a line through it. */
+.workerText {
+  fill: var(--on-primary);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.labelStrong {
+  fill: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.labelSmall {
+  fill: var(--muted);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* Small text on a coloured box, where muted grey would be too faint. */
+.labelNote {
+  fill: var(--ink);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.arrowHead {
+  fill: var(--primary);
+}
+
+.labelMono {
+  fill: var(--ink);
+  font-family: var(--font-data);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.labelPrimary {
+  fill: var(--on-primary-soft);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.labelOk {
+  fill: var(--ok);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.labelBad {
+  fill: var(--bad);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.labelWarn {
+  fill: var(--warn);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pillBgOk {
+  fill: var(--ok-soft);
+  stroke: var(--ok);
+  stroke-width: 1.25;
+}
+
+.pillBgBad {
+  fill: var(--bad-soft);
+  stroke: var(--bad);
+  stroke-width: 1.25;
+}
+
+.pillBgWarn {
+  fill: var(--warn-soft);
+  stroke: var(--warn);
+  stroke-width: 1.25;
+}
+
+.pillBgPrimary {
+  fill: var(--primary-soft);
+  stroke: var(--primary);
+  stroke-width: 1.25;
+}
+
+.pipeTrack {
+  fill: var(--sunken);
+  stroke: var(--control-line);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.wire {
+  stroke: var(--primary);
+  stroke-width: 2;
+  fill: none;
+  opacity: 0.7;
+}
+
+.wireWarn {
+  stroke: var(--warn);
+  stroke-width: 2.5;
+  fill: none;
+}
+
+.dotFast {
+  fill: var(--ok);
+  animation: zipFast 1.4s ease-in-out infinite alternate;
+}
+
+.dotSlow {
+  fill: var(--warn);
+  animation: crawlSlow 3.4s ease-in-out infinite alternate;
+}
+
+.sceneEnter {
+  animation: fadeSlideUp 380ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.pulseWorker {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gentlePulse 1.8s ease-in-out infinite;
+}
+
+.slideInLeft {
+  animation: slideFromLeft 650ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.slideInRight {
+  animation: slideFromRight 650ms cubic-bezier(0.2, 0, 0, 1) 180ms both;
+}
+
+.crashRoomPulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: crashFlash 1.4s ease-in-out infinite;
+}
+
+.blastRing {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: expandFade 1.8s ease-out infinite;
+}
+
+.lungeLeft {
+  animation: lungeRight 1.6s ease-in-out infinite alternate;
+}
+
+.lungeRight {
+  animation: lungeLeft 1.6s ease-in-out infinite alternate;
+}
+
+/* Two pictures that take turns. Without motion only the first one shows. */
+.turnA {
+  animation: turnA 6s ease-in-out infinite;
+}
+
+.turnB {
+  opacity: 0;
+  animation: turnB 6s ease-in-out infinite;
+}
+
+.cardPop1 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 80ms both;
+}
+
+.cardPop2 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 260ms both;
+}
+
+.cardPop3 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 440ms both;
+}
+
+/* Messages in a sequence appear one after the other, so the eye can follow the order. */
+.seq1 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 200ms both;
+}
+
+.seq2 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 1100ms both;
+}
+
+.seq3 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 2000ms both;
+}
+
+.seq4 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 2900ms both;
+}
+
+.seq5 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 3800ms both;
+}
+
+.seq6 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.2, 0, 0, 1) 4700ms both;
+}
+
+.laneLine {
+  stroke: var(--control-line);
+  stroke-width: 1.5;
+}
+
+/* A border in the background colour, so a lane line never runs through the words. */
+.messageText text {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 5;
+}
+
+.wireOk {
+  stroke: var(--ok);
+  stroke-width: 2.25;
+  fill: none;
+}
+
+.wireBad {
+  stroke: var(--bad);
+  stroke-width: 2.25;
+  fill: none;
+}
+
+.wireDashed {
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  fill: none;
+  animation: dashFlow 1.6s linear infinite;
+}
+
+.wireBadDashed {
+  stroke: var(--bad);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  fill: none;
+  animation: dashFlow 1.4s linear infinite;
+}
+
+.wireOkDashed {
+  stroke: var(--ok);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  fill: none;
+  animation: dashFlow 1.4s linear infinite;
+}
+
+.notePush {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stackPopCycle 2.8s ease-in-out infinite;
+}
+
+.notePushDelay {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stackPopCycle 2.8s ease-in-out 700ms infinite;
+}
+
+.orphanSweep {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sweepOut 2.8s ease-in-out infinite;
+}
+
+.stackFillWarn {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: stackRise 2.4s ease-in-out infinite;
+}
+
+.heapGrowSlow {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: heapFill 3.2s ease-in-out infinite;
+}
+
+.padlockClamp {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dropClamp 2.6s cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+
+.queueBob {
+  animation: gentleBob 1.8s ease-in-out infinite;
+}
+
+.queueBobDelay {
+  animation: gentleBob 1.8s ease-in-out 400ms infinite;
+}
+
+.deadlockShake {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: subtleShake 1.4s ease-in-out infinite;
+}
+
+.ringBell {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: expandFade 1.5s ease-out infinite;
+}
+
+.spinLoop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rotateLoop 4s linear infinite;
+}
+
+.waitBar {
+  transform-box: fill-box;
+  transform-origin: left;
+  animation: barProgress 2.8s ease-in-out infinite;
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@keyframes stackPopCycle {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  28%,
+  72% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
+@keyframes sweepOut {
+  0%,
+  35% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  65% {
+    opacity: 0.35;
+    transform: translateX(18px) scale(0.92);
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: translateX(30px) scale(0.84);
+  }
+}
+
+@keyframes stackRise {
+  0% {
+    transform: scaleY(0.28);
+  }
+  70%,
+  88% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0.28);
+  }
+}
+
+@keyframes heapFill {
+  0% {
+    transform: scaleY(0.2);
+  }
+  78%,
+  92% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0.2);
+  }
+}
+
+@keyframes dropClamp {
+  0%,
+  15% {
+    opacity: 0.25;
+    transform: translateY(-18px);
+  }
+  30%,
+  75% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  92%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(-18px);
+  }
+}
+
+@keyframes gentleBob {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes subtleShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes rotateLoop {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes barProgress {
+  0% {
+    transform: scaleX(0.12);
+  }
+  75%,
+  90% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0.12);
+  }
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideFromLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideFromRight {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes gentlePulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes zipFast {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(250px);
+  }
+}
+
+@keyframes crawlSlow {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(250px);
+  }
+}
+
+@keyframes crashFlash {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.68;
+  }
+}
+
+@keyframes expandFade {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes lungeRight {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(36px);
+  }
+}
+
+@keyframes lungeLeft {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-36px);
+  }
+}
+
+@keyframes turnA {
+  0%,
+  42% {
+    opacity: 1;
+  }
+  50%,
+  92% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes turnB {
+  0%,
+  42% {
+    opacity: 0;
+  }
+  50%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .player {
+    padding: var(--space-3);
+  }
+
+  .kbdHint {
+    display: none;
+  }
+}

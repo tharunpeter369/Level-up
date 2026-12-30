@@ -1,18 +1,20 @@
 .shell {
   display: grid;
   grid-template-columns: 14.5rem minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
+    "side topbar"
     "side main"
     "footer main";
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .skip {
   position: absolute;
   left: var(--space-4);
   top: -4rem;
-  z-index: 3;
+  z-index: 10;
   padding: var(--space-2) var(--space-4);
   background: var(--primary);
   color: var(--on-primary);
@@ -26,14 +28,20 @@
 
 .side {
   grid-area: side;
-  position: sticky;
-  top: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  min-height: 0;
+  overflow-y: auto;
   padding: var(--space-6) var(--space-4) var(--space-4);
   background: var(--bg);
   border-right: 1px solid var(--line);
+}
+
+.topbar {
+  grid-area: topbar;
+  z-index: 4;
+  min-width: 0;
 }
 
 .brand {
@@ -70,8 +78,13 @@
 
 .content {
   grid-area: main;
+  /* Keeps hidden labels inside this scroll area; otherwise the page gets a second scrollbar. */
+  position: relative;
   min-width: 0;
-  padding: var(--space-8) var(--space-8) var(--space-12);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) var(--space-8) var(--space-12);
   background: var(--surface);
 }
 
@@ -87,8 +100,6 @@
 
 .footer {
   grid-area: footer;
-  position: sticky;
-  bottom: 0;
   padding: var(--space-4) var(--space-6);
   background: var(--bg);
   border-top: 1px solid var(--line);
@@ -97,23 +108,36 @@
   font-size: var(--text-xs);
 }
 
-/* Phone: brand and timer on top, navigation within thumb reach at the bottom, status under content. */
+/* Phone: sticky header + top bar, scrollable content, fixed bottom nav, status under content. */
 @media (max-width: 47.99rem) {
   .shell {
     display: flex;
     flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
     padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
   }
 
   .side {
-    z-index: 2;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    min-height: 3rem;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    overflow: visible;
     padding: var(--space-2) var(--space-4);
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .topbar {
+    position: sticky;
+    top: 3rem;
+    z-index: 4;
   }
 
   .brand {
@@ -128,6 +152,7 @@
 
   .content {
     flex: 1;
+    overflow: visible;
     padding: var(--space-6) var(--space-4);
   }
 

@@ -146,3 +146,53 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - Preserved learning mode for Issue #22: left the 4 analytics SQL queries in `apps/api/src/modules/dashboard/dashboard.repository.ts` returning `[]` with hints and `.todo` Testcontainers tests ready for the author to implement and verify.
 - Built shared Zod contract (`packages/shared/src/dashboard.ts`), pure dashboard service + route (`GET /me/dashboard`), safety-guarded demo seed script (`pnpm db:seed:demo --confirm-demo`, generating 1,000 problems and 2,000 sessions per `DASH-7`), and full `/` dashboard UI (`DASH-1`..`DASH-6`) with empty states, module bars, 5-week study bar chart, pattern breakdown (including untouched `0` badge), and combined recent activity.
 - Updated `docs/learn/claude-code-hooks.md` to match the updated feature-branch commit/push hook policy, and kept all three package `CLAUDE.md` maps current.
+
+## 2026-12-29 — Rebuilt the "Processes vs threads" lesson
+
+- Reviewed the lesson and scored it 6.5/10: context switching and CPU scheduling were barely covered, "chef" meant both a core and a thread, and some facts were wrong (Node workers do not share normal objects; the "worker pool" sample created a worker per call; `os.cpus().length` instead of `os.availableParallelism()`).
+- Rewrote it in English and Malayalam with sections for each concept, tables, a try-it-yourself example and new practice and interview questions. The animation now has 8 scenes (75s), including the scheduler and a context switch. Code samples were run on Node 24.
+- Layout for all lessons: short paragraphs, two columns in wide boxes, 16px text, one underline per term per box. Fixed the double scrollbar on topic pages.
+- Pending: author's Malayalam read-through.
+
+## 2026-12-29 — Finished section 1.1 Operating Systems
+
+- Rebuilt the other four lessons (memory, concurrency, non-blocking I/O, file systems) in English and Malayalam, using the "Processes vs threads" lesson as the model. File systems now has an animation too.
+- New lesson part for all five: "When will I need this in real work?" (what you notice → what to think → what to do). It is the optional `realWork` field in the shared schema.
+- Fixed wrong or misleading facts: a Node app does not crash at 1,024 sockets (Node raises its own limit to the hard limit), a full JavaScript heap exits with 134 while 137 means killed from outside, and a memory page is 16 KB on Apple chips.
+- Every code sample was run on Node 24. Some numbers from this Mac: 200 small writes took 0.75 ms, and 653 ms with `fsync` after each; three 1-second waits took 3.0 s one by one and 1.0 s with `Promise.all`.
+- Glossary: added 34 words and removed aliases that opened the wrong meaning ("pages" on a web page opened "memory page"; every "cache" opened "CPU cache").
+- The lesson rules (caption speed, same structure in both languages, every part of the title taught, short paragraphs) are now tests that run on all five lessons.
+- Pending: author's Malayalam read-through.
+
+## 2026-12-30 — Finished section 1.2 Networking
+
+- Rebuilt all eight lessons (DNS, TCP and UDP, TLS, HTTP, realtime, CORS and cookies, "what happens when you type a URL", proxies and CDNs) in English and Malayalam, with one shared picture: letters to a restaurant in another city. Each has an animation (41 scenes in total) and a "When will I need this in real work?" part.
+- Fixed wrong or old facts: a blocked simple CORS request still reaches the server and runs; HTTP/3 connections do not survive every route change; browsers turn a POST into a GET on 301 and 302; `listen 443 ssl http2` is deprecated in Nginx.
+- Checked the CORS claims in Chrome with a small test server: a simple GET and POST arrived although the page saw an error, while a JSON POST and a DELETE only sent OPTIONS.
+- The code samples were run on Node 24. The WebSocket reconnect sample is for the browser and was not run to an end.
+- Glossary: added 27 networking words and removed the alias "A record", which matched the normal words "a record".
+- The lesson-rule tests now run on 13 lessons (5 Operating Systems, 8 Networking).
+- Pending: author's Malayalam read-through. "Predict first" questions are still English in Malayalam mode.
+- Hit: the longer glossary made lessons slow to draw, because every paragraph searched for every glossary word (a web test timed out at 5 s). `splitGlossarySegments` now only searches for words that are in the paragraph. The underlined words are the same on all 8,049 lesson texts, and that test went from 19.9 s to 2.7 s on a busy laptop.
+
+## 2026-12-30 — Review of Module 1, and fixing what it found
+
+- A full review (checks, code reading, and a second reviewer who did not write the lessons) found wrong or risky facts in 1.1, 1.2 and lessons 14–27. All are fixed in English and Malayalam.
+- **Two samples worked alone but broke with two callers.** `saveSafely` used one shared `.tmp` name: 39 of 40 double saves broke the JSON. With a random name per save: 0 of 40. `transfer` waited for itself forever when both accounts were the same.
+- Database facts tested on Postgres 16: `NOT VALID` still checks an UPDATE of an old row, so the backfill comes first; `lock_timeout = '2s'` cancels `CREATE INDEX CONCURRENTLY` and leaves an INVALID index; `'123'` uses an integer index, `123::numeric` does not.
+- Other corrections: save the idempotency key before the charge, not in one transaction with it; fencing uses `<=`, so the holder can write more than once; cache lines are 128 bytes on Apple chips; TTFB includes DNS, TCP and TLS.
+- `StoryPlayer`: Space on a focused button (Next, an answer) started the animation instead of pressing the button. Fixed, with tests, and checked in Chrome.
+- `module-1.ts` (about 17,800 lines) is now one file per lesson in `modules/module-1/`. A script compared all 27 cards before and after: identical.
+- New test: every card and every prerequisite link must exist in the real syllabus.
+- New rule in the Definition of Done: every task ends with review → fix → check again.
+- The fixes were reviewed too, and that found older sentences that still taught the old facts (idempotency, migrations, cache lines). Fixed as well. Changing a fact means searching the whole lesson for the old one.
+
+## 2026-12-30 — Finished 1.3, 1.4 and 1.5: CS Fundamentals is complete
+
+- Rebuilt the last 14 lessons (databases, distributed systems, computer architecture) in English and Malayalam. Each has an animation (72 new scenes) and a "When will I need this in real work?" part. All 27 lessons of Module 1 now have the same structure, and the lesson-rule tests run on all of them.
+- Work was split between agents: writers on Opus 5.6 medium, animations and reviews on Opus 5.6 high. Nobody reviewed their own lesson.
+- The database samples were run on a throwaway Postgres 18, the others on Node 24. Not tested, only from documentation: MongoDB, Redis Cluster, etcd, Cassandra, Kafka, Stripe, real Postgres replication, and Intel/AMD chips.
+- **The reviews found real bugs in the samples:** `cancelOrder` could put stock back twice; a payment key created inside the function means a retry can charge twice; a backfill could leave an old name in the new table forever.
+- Numbers that came from a `sleep()` in our own code were shown like measurements. Fixed, and the checklist has a new rule: say what was measured, what was simulated and what is only typical.
+- Glossary: added 22 words and corrected eight entries.
+- Pending: author's Malayalam read-through. "Predict first" questions are still English in Malayalam mode.

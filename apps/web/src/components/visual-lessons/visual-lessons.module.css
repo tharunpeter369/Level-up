@@ -79,6 +79,15 @@
   margin-inline: auto;
 }
 
+.svgArrayWide {
+  display: block;
+  width: 100%;
+  max-width: 48rem;
+  max-height: 12.5rem;
+  height: auto;
+  margin-inline: auto;
+}
+
 .svgCompare {
   display: block;
   width: 100%;
@@ -91,8 +100,8 @@
 .svgFlow {
   display: block;
   width: 100%;
-  max-width: 38rem;
-  max-height: 14rem;
+  max-width: 52rem;
+  max-height: 18rem;
   height: auto;
   margin-inline: auto;
 }
@@ -136,10 +145,18 @@
   stroke-width: 2;
 }
 
+/* SVG user-space font sizes (px maps 1:1 to fixed viewBox units so labels stay aligned inside SVG boxes regardless of root font-size scaling). */
 .cellValue {
   fill: var(--ink);
   font-family: var(--font-data);
   font-size: 15px;
+  font-weight: 600;
+}
+
+.cellValueCompact {
+  fill: var(--ink);
+  font-family: var(--font-data);
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -247,6 +264,10 @@
 .edgeLine[data-active="true"] {
   stroke: var(--primary);
   stroke-width: 3;
+}
+
+.edgeLabelBg {
+  fill: var(--bg);
 }
 
 .edgeLabel {

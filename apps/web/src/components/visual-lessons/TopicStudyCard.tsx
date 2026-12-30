@@ -1,15 +1,37 @@
 "use client";
 
 import type { StudyCard } from "@skillforge/shared";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import Link from "next/link";
+import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { SHARED_GLOSSARY } from "../../content/glossary.ts";
+import { GlossaryText, type InlineGlossaryEntry } from "./GlossaryText.tsx";
+import {
+  LessonBullets,
+  LessonCode,
+  LessonProse,
+  LessonRealWorkView,
+  LessonSectionView,
+  LessonTableView,
+} from "./LessonProse.tsx";
 import styles from "./TopicStudyCard.module.css";
 import { VisualLessonPlayer } from "./VisualLessonPlayer.tsx";
+
+export interface PrerequisiteLink {
+  href: string;
+  label: string;
+}
 
 type TabId = "learn" | "practice" | "interview";
 
 const TAB_ORDER: readonly TabId[] = ["learn", "practice", "interview"];
 
-export function TopicStudyCard({ card }: { card: StudyCard }) {
+export function TopicStudyCard({
+  card,
+  prerequisiteLinks = [],
+}: {
+  card: StudyCard;
+  prerequisiteLinks?: readonly PrerequisiteLink[];
+}) {
   const baseId = useId().replace(/:/g, "");
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const [paperMode, setPaperMode] = useState(false);
@@ -26,6 +48,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
   const whatIsIt = useMl ? ml.whatIsIt : card.guide?.whatIsIt;
   const whyItMatters = useMl ? ml.whyItMatters : card.guide?.whyItMatters;
   const analogy = useMl ? ml.analogy : card.analogy;
+  const analogyTable = (useMl ? ml.analogyTable : undefined) ?? card.guide?.analogyTable;
+  const sections = (useMl ? ml.sections : undefined) ?? card.guide?.sections;
+  const realWork = (useMl ? ml.realWork : undefined) ?? card.guide?.realWork;
   const realWorldUse = (useMl ? ml.realWorldUse : undefined) ?? card.guide?.realWorldUse;
   const thinkFirst = (useMl ? ml.thinkFirst : undefined) ?? card.guide?.thinkFirst;
   const howItWorks = useMl ? ml.howItWorks : card.guide?.howItWorks;
@@ -34,10 +59,35 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
   const complexityOrCost = (useMl ? ml.complexityOrCost : undefined) ?? card.complexityOrCost;
   const commonTrap = (useMl ? ml.commonTrap : undefined) ?? card.commonTrap;
   const edgeCases = (useMl ? ml.edgeCases : undefined) ?? card.guide?.edgeCases;
+  const seniorEdgeCases = (useMl ? ml.seniorEdgeCases : undefined) ?? card.guide?.seniorEdgeCases;
   const interview = (useMl ? ml.interview : undefined) ?? card.guide?.interview;
   const fadedCode = (useMl ? ml.fadedCode : undefined) ?? card.guide?.fadedCode;
   const patternDrill = (useMl ? ml.patternDrill : undefined) ?? card.guide?.patternDrill;
   const quiz = (useMl ? ml.quiz : undefined) ?? card.guide?.quiz;
+
+  const glossaryEntries = useMemo<InlineGlossaryEntry[]>(() => {
+    const merged: InlineGlossaryEntry[] = [];
+    const seen = new Set<string>();
+    for (const item of wordsToKnow ?? []) {
+      const key = item.term.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push({ term: item.term, plain: item.plain });
+      }
+    }
+    for (const item of SHARED_GLOSSARY) {
+      const key = item.term.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push({
+          term: item.term,
+          aliases: item.aliases,
+          plain: useMl ? item.mlPlain : item.plain,
+        });
+      }
+    }
+    return merged;
+  }, [wordsToKnow, useMl]);
 
   const pickedQuiz = selectedOption === null ? undefined : quiz?.options[selectedOption];
   const pickedFaded = selectedFaded === null ? undefined : fadedCode?.options[selectedFaded];
@@ -139,12 +189,29 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
       </div>
 
       <p className={styles.oneLiner} lang={useMl ? "ml" : undefined}>
-        {oneLiner}
+        <GlossaryText text={oneLiner} entries={glossaryEntries} />
       </p>
+
+      {prerequisiteLinks.length > 0 ? (
+        <div
+          className={styles.prereqRow}
+          aria-label={useMl ? "ആദ്യം പഠിക്കേണ്ട പാഠങ്ങൾ" : "Prerequisite lessons"}
+        >
+          <span className={styles.prereqLabel} lang={useMl ? "ml" : undefined}>
+            {useMl ? "ഇത് പുതിയതാണോ? ആദ്യം പഠിക്കുക:" : "New to this? Read first:"}
+          </span>
+          {prerequisiteLinks.map((link) => (
+            <Link key={link.href} href={link.href} className={styles.prereqLink} lang="en">
+              {link.label} →
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       {useMl ? (
         <p className={styles.langNote}>
-          കോഡും ഡയഗ്രാം ലേബലുകളും ഇംഗ്ലീഷിൽ തന്നെയായിരിക്കും (Code &amp; diagram labels stay in English).
+          പാഠങ്ങളുടെ പേരുകൾ, കോഡ്, ഡയഗ്രാം ലേബലുകൾ എന്നിവ ഇംഗ്ലീഷിൽ തന്നെയായിരിക്കും (Topic titles, code &amp;
+          diagram labels stay in English).
         </p>
       ) : null}
 
@@ -185,7 +252,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
             hidden={activeTab !== "learn"}
             className={styles.tabPanel}
           >
-            {card.visual ? <VisualLessonPlayer lesson={card.visual} /> : null}
+            {card.visual ? (
+              <VisualLessonPlayer lesson={card.visual} lang={useMl ? "ml" : "en"} />
+            ) : null}
 
             {card.extraVisuals && card.extraVisuals.length > 0 ? (
               <details className={styles.moreVisuals}>
@@ -196,7 +265,11 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                 </summary>
                 <div className={styles.extraVisuals}>
                   {card.extraVisuals.map((extra) => (
-                    <VisualLessonPlayer key={extra.title} lesson={extra} />
+                    <VisualLessonPlayer
+                      key={extra.title}
+                      lesson={extra}
+                      lang={useMl ? "ml" : "en"}
+                    />
                   ))}
                 </div>
               </details>
@@ -208,13 +281,13 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                   <h3 className={styles.subHeading}>
                     {useMl ? "ആദ്യം മുതൽ · ഇതെന്താണ്?" : "Start from zero · What is it?"}
                   </h3>
-                  <p className={styles.bodyText}>{whatIsIt}</p>
+                  <LessonProse text={whatIsIt ?? ""} entries={glossaryEntries} />
                 </div>
                 <div className={styles.guideBlock}>
                   <h3 className={styles.subHeading}>
                     {useMl ? "ഇത് എന്തിന് വേണം?" : "Why do we need it?"}
                   </h3>
-                  <p className={styles.bodyText}>{whyItMatters}</p>
+                  <LessonProse text={whyItMatters ?? ""} entries={glossaryEntries} />
                 </div>
               </div>
 
@@ -222,8 +295,23 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                 <h3 className={styles.subHeading}>
                   {useMl ? "ദൈനംദിന ഉദാഹരണം" : "Everyday picture"}
                 </h3>
-                <p className={styles.bodyText}>{analogy}</p>
+                <LessonProse text={analogy} entries={glossaryEntries} wide />
+                {analogyTable ? (
+                  <LessonTableView
+                    table={analogyTable}
+                    label={useMl ? "ദൈനംദിന ഉദാഹരണം" : "Everyday picture"}
+                    entries={glossaryEntries}
+                  />
+                ) : null}
               </div>
+
+              {sections?.map((section) => (
+                <LessonSectionView
+                  key={section.heading}
+                  section={section}
+                  entries={glossaryEntries}
+                />
+              ))}
 
               {howItWorks ? (
                 <div
@@ -237,7 +325,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                     </h3>
                     <ol className={styles.stepsList}>
                       {howItWorks.map((item, index) => (
-                        <li key={`${String(index)}-${item}`}>{item}</li>
+                        <li key={`${String(index)}-${item}`}>
+                          <GlossaryText text={item} entries={glossaryEntries} />
+                        </li>
                       ))}
                     </ol>
                   </div>
@@ -260,6 +350,14 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                     </div>
                   ) : null}
                 </div>
+              ) : null}
+
+              {realWork ? (
+                <LessonRealWorkView
+                  items={realWork}
+                  entries={glossaryEntries}
+                  lang={useMl ? "ml" : "en"}
+                />
               ) : null}
             </div>
 
@@ -492,17 +590,7 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
               </details>
             ) : null}
 
-            {card.guide?.codeExample ? (
-              <div className={styles.codeBlock} lang="en">
-                <div className={styles.codeHeader}>
-                  <span className={styles.codeTitle}>{card.guide.codeExample.title}</span>
-                  <span className={styles.codeLang}>{card.guide.codeExample.language}</span>
-                </div>
-                <pre className={styles.codePre}>
-                  <code>{card.guide.codeExample.code}</code>
-                </pre>
-              </div>
-            ) : null}
+            {card.guide?.codeExample ? <LessonCode example={card.guide.codeExample} /> : null}
 
             <div className={styles.tabNextRow}>
               <button
@@ -559,15 +647,21 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
             <dl className={styles.factsThree}>
               <div className={styles.fact}>
                 <dt>{useMl ? "എപ്പോൾ ഉപയോഗിക്കാം" : "When to use"}</dt>
-                <dd>{whenToUse}</dd>
+                <dd>
+                  <LessonProse text={whenToUse} entries={glossaryEntries} />
+                </dd>
               </div>
               <div className={styles.fact}>
                 <dt>{useMl ? "സമയം / മെമ്മറി ചെലവ്" : "Cost / Complexity"}</dt>
-                <dd>{complexityOrCost}</dd>
+                <dd>
+                  <LessonProse text={complexityOrCost} entries={glossaryEntries} />
+                </dd>
               </div>
               <div className={styles.fact} data-tone="warn">
                 <dt>{useMl ? "സൂക്ഷിക്കേണ്ടത് (സാധാരണ തെറ്റ്)" : "Watch out (common trap)"}</dt>
-                <dd>{commonTrap}</dd>
+                <dd>
+                  <LessonProse text={commonTrap} entries={glossaryEntries} />
+                </dd>
               </div>
             </dl>
 
@@ -576,7 +670,7 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                 <h3 className={styles.subHeading}>
                   {useMl ? "യഥാർത്ഥ ആപ്പുകളിൽ ഉപയോഗം" : "Where real apps use this"}
                 </h3>
-                <p className={styles.bodyText}>{realWorldUse}</p>
+                <LessonProse text={realWorldUse} entries={glossaryEntries} wide />
               </div>
             ) : null}
 
@@ -587,12 +681,19 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                     ? "ശ്രദ്ധിക്കേണ്ട Edge cases (ഇവ വിട്ടുപോകരുത്)"
                     : "Edge cases to check (don't miss these)"}
                 </h3>
-                <ul className={styles.bulletList}>
-                  {edgeCases.map((item, index) => (
-                    <li key={`${String(index)}-${item}`}>{item}</li>
-                  ))}
-                </ul>
+                <LessonBullets items={edgeCases} entries={glossaryEntries} />
               </div>
+            ) : null}
+
+            {seniorEdgeCases && seniorEdgeCases.length > 0 ? (
+              <details className={styles.moreVisuals}>
+                <summary className={styles.moreVisualsSummary}>
+                  {useMl
+                    ? `കൂടുതൽ ആഴത്തിലുള്ള കെണികൾ (${String(seniorEdgeCases.length)} അധികം)`
+                    : `Deeper traps for senior interviews (${String(seniorEdgeCases.length)}, optional)`}
+                </summary>
+                <LessonBullets items={seniorEdgeCases} entries={glossaryEntries} />
+              </details>
             ) : null}
 
             {interview ? (
@@ -611,7 +712,9 @@ export function TopicStudyCard({ card }: { card: StudyCard }) {
                   {interview.qa.map((item) => (
                     <details key={item.question} className={styles.qaItem}>
                       <summary className={styles.qaQuestion}>{item.question}</summary>
-                      <p className={styles.qaAnswer}>{item.sampleAnswer}</p>
+                      <div className={styles.qaAnswer}>
+                        <LessonProse text={item.sampleAnswer} entries={glossaryEntries} wide />
+                      </div>
                     </details>
                   ))}
                 </div>

@@ -10,6 +10,7 @@ import { callApi } from "../../lib/api-client.ts";
 import { dataOrErrorPage } from "../../lib/page-data.ts";
 import { progressPercent, TIER_OPTIONS, TOPIC_STATUSES } from "../../lib/syllabus-text.ts";
 import styles from "./syllabus.module.css";
+import { SyllabusListState } from "./SyllabusListState.tsx";
 import { TopicStatusSelect } from "./TopicStatusSelect.tsx";
 
 export const metadata: Metadata = { title: "Syllabus" };
@@ -81,11 +82,16 @@ export default async function SyllabusPage({ searchParams }: PageProps<"/syllabu
             : "Run pnpm db:seed to import docs/top-1-percent-swe-syllabus.md."}
         </EmptyState>
       ) : (
-        <div className={styles.modules}>
+        <SyllabusListState isFiltered={isFiltered} className={styles.modules}>
           {modules.map((mod) => {
             const pct = progressPercent(mod.core.done, mod.core.total);
             return (
-              <details key={mod.id} className={styles.module} open={isFiltered}>
+              <details
+                key={mod.id}
+                data-module-id={mod.id}
+                className={styles.module}
+                open={isFiltered}
+              >
                 <summary className={styles.moduleSummary}>
                   <div className={styles.moduleTitleRow}>
                     <span className={styles.moduleNumber}>Module {String(mod.number)}</span>
@@ -159,7 +165,7 @@ export default async function SyllabusPage({ searchParams }: PageProps<"/syllabu
               </details>
             );
           })}
-        </div>
+        </SyllabusListState>
       )}
     </div>
   );

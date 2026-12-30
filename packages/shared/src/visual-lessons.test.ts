@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  LessonSectionSchema,
   ArrayVisualLessonSchema,
   CompareVisualLessonSchema,
   FlowVisualLessonSchema,
@@ -7,6 +8,7 @@ import {
   LessonGuideSchema,
   LessonPatternDrillItemSchema,
   LessonPredictSchema,
+  StoryVisualLessonSchema,
   StudyCardSchema,
 } from "./visual-lessons.ts";
 
@@ -192,6 +194,20 @@ describe("LessonGuideSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepts real-work situations and rejects one without an action", () => {
+    const guide = { whatIsIt: "Something", whyItMatters: "Matters", howItWorks: ["Step 1"] };
+    const entry = {
+      situation: "The app restarts every night",
+      notice: "Memory climbs all day.",
+      think: "Something is kept that nobody needs.",
+      act: "Compare two heap snapshots.",
+    };
+    expect(LessonGuideSchema.safeParse({ ...guide, realWork: [entry] }).success).toBe(true);
+    expect(
+      LessonGuideSchema.safeParse({ ...guide, realWork: [{ ...entry, act: "" }] }).success,
+    ).toBe(false);
+  });
+
   it("rejects empty howItWorks and a quiz with no correct option", () => {
     const emptySteps = LessonGuideSchema.safeParse({
       whatIsIt: "Something",
@@ -247,5 +263,53 @@ describe("LessonGuideSchema", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+
+  it("validates StoryVisualLessonSchema", () => {
+    const valid = StoryVisualLessonSchema.safeParse({
+      kind: "story",
+      title: "Process vs Thread in 30 seconds",
+      goal: "Show isolation vs sharing visually",
+      durationSeconds: 30,
+      steps: [
+        {
+          sceneId: "process-vs-thread-intro",
+          label: "1 · Process",
+          caption: "Private room",
+        },
+        {
+          sceneId: "process-vs-thread-workers",
+          label: "2 · Threads",
+          caption: "Shared table",
+        },
+      ],
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.steps[0]?.durationMs).toBe(5000);
+    }
+
+    const unknownScene = StoryVisualLessonSchema.safeParse({
+      kind: "story",
+      title: "Bad story",
+      goal: "Goal",
+      durationSeconds: 30,
+      steps: [
+        { sceneId: "does-not-exist", label: "1", caption: "x" },
+        { sceneId: "process-vs-thread-intro", label: "2", caption: "y" },
+      ],
+    });
+    expect(unknownScene.success).toBe(false);
+  });
+
+  it("accepts lesson sections and rejects table rows with missing cells", () => {
+    const section = {
+      heading: "Thread states",
+      body: "First paragraph.\n\nSecond paragraph.",
+      table: { columns: ["State", "Meaning"], rows: [["Ready", "Waiting for a core"]] },
+    };
+    expect(LessonSectionSchema.safeParse(section).success).toBe(true);
+    const missingCell = { ...section, table: { ...section.table, rows: [["Ready"]] } };
+    expect(LessonSectionSchema.safeParse(missingCell).success).toBe(false);
   });
 });

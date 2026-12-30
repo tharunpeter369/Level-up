@@ -1,6 +1,7 @@
 import {
   CurrentStudySessionSchema,
   StudySessionFormOptionsSchema,
+  SyllabusResponseSchema,
   TopicDetailSchema,
 } from "@skillforge/shared";
 import type { Metadata } from "next";
@@ -8,7 +9,10 @@ import Link from "next/link";
 import { Badge } from "../../../components/Badge.tsx";
 import { EmptyState } from "../../../components/EmptyState.tsx";
 import { PageHeader } from "../../../components/PageHeader.tsx";
-import { TopicStudyCard } from "../../../components/visual-lessons/TopicStudyCard.tsx";
+import {
+  type PrerequisiteLink,
+  TopicStudyCard,
+} from "../../../components/visual-lessons/TopicStudyCard.tsx";
 import { getStudyCard } from "../../../content/visual-lessons.ts";
 import { callApi } from "../../../lib/api-client.ts";
 import { dataOrErrorPage } from "../../../lib/page-data.ts";
@@ -35,6 +39,26 @@ export default async function TopicPage({ params }: PageProps<"/topics/[id]">) {
   const running = currentResult.ok ? currentResult.data.session : null;
   const { topics, today } = dataOrErrorPage(optionsResult);
   const studyCard = getStudyCard(topic.module.number, topic.slug);
+  const prerequisiteLinks: PrerequisiteLink[] = [];
+  if (studyCard?.prerequisites && studyCard.prerequisites.length > 0) {
+    const syllabusResult = await callApi(SyllabusResponseSchema, "/syllabus");
+    if (syllabusResult.ok) {
+      const idByKey = new Map<string, string>();
+      for (const mod of syllabusResult.data.modules) {
+        for (const section of mod.sections) {
+          for (const t of section.topics) {
+            idByKey.set(`${String(mod.number)}:${t.slug}`, t.id);
+          }
+        }
+      }
+      for (const prereq of studyCard.prerequisites) {
+        const prereqId = idByKey.get(`${String(prereq.moduleNumber)}:${prereq.slug}`);
+        if (prereqId) {
+          prerequisiteLinks.push({ href: `/topics/${prereqId}`, label: prereq.label });
+        }
+      }
+    }
+  }
 
   return (
     <div className={styles.stack}>
@@ -64,7 +88,7 @@ export default async function TopicPage({ params }: PageProps<"/topics/[id]">) {
 
       <TopicTimerButton topicId={topic.id} topicTitle={topic.title} running={running} />
 
-      {studyCard ? <TopicStudyCard card={studyCard} /> : null}
+      {studyCard ? <TopicStudyCard card={studyCard} prerequisiteLinks={prerequisiteLinks} /> : null}
 
       <TopicNoteEditor key={topic.id} topicId={topic.id} initialNote={topic.note} />
 

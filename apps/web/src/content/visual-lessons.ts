@@ -1,16 +1,24 @@
 // Pilot visual lessons (Issue #24) and concise Study Cards for Module 2.2 Core topics.
 // Every entry is validated by StudyCardSchema from @skillforge/shared (see visual-lessons.test.ts).
 import type { StudyCard } from "@skillforge/shared";
+import { MODULE_1_CARDS } from "./modules/module-1/index.ts";
 
 const TWO_POINTERS_CARD: StudyCard = {
   moduleNumber: 2,
   slug: "two-pointers",
   title: "Two pointers",
   category: "Type: Searching & comparing pattern (not a sorting algorithm)",
+  prerequisites: [
+    {
+      moduleNumber: 2,
+      slug: "arrays-and-hashing",
+      label: "Arrays and hashing",
+    },
+  ],
   oneLiner:
-    "Two pointers is a smart searching and comparing technique — not sorting. You use two position markers (L and R) on a list to find a matching pair, check both ends, or clean duplicates in one pass.",
+    "Use two simple index numbers (L and R) in one loop to walk a list in RAM from both ends (or slow/fast from the left) — finding matching pairs, checking palindromes, or cleaning duplicates in one pass without sorting or copying the array.",
   analogy:
-    "You have a sorted list of item prices. Put one finger on the cheapest price (left) and one finger on the most expensive price (right). If the total is too high, move the right finger to a cheaper item. If it is too low, move the left finger to a pricier item.",
+    "Picture a row of price tags pinned side-by-side on a kitchen wall (your array in RAM), and the chef (CPU) placing a left finger L on the cheapest tag and a right finger R on the priciest tag. To hit total 10: if L + R is too high, slide R one tag left; if too low, slide L one tag right. Neither finger copies the tags, sorts them, or builds a second wall — two fingers, one quick walk.",
   whenToUse:
     "USE when the list is sorted (pair/triplet sums, merging two sorted lists), checking palindromes from both ends, or cleaning/filtering duplicates in-place (slow/fast pointers). DO NOT use inward L/R pointers on an unsorted list when you need original indices — use a hash map instead.",
   complexityOrCost: "Time O(n) · Space O(1)",
@@ -18,9 +26,9 @@ const TWO_POINTERS_CARD: StudyCard = {
     "Using inward L/R pointers on an unsorted array (the skipping rule only works when numbers grow left to right), or moving both pointers when the sum does not match.",
   guide: {
     whatIsIt:
-      "A 'pointer' here is NOT anything scary or low-level. It is just a normal number variable that remembers a slot index in an array — for example, L = 0 (first slot) and R = 5 (last slot). You move L and R toward each other while checking the values inside those two slots.",
+      "Start from the physical layer: your list lives inside RAM (your laptop's short-term memory desk, which holds data with zero brain). A pointer here is NOT a scary low-level hardware address. It is just two tiny integer variables in your running function — let L = 0, R = prices.length - 1; — that the CPU keeps on the Stack (or right in a chip register) as slot bookmarks. Each loop step, the CPU reads prices[L] and prices[R], adds them, and slides one bookmark: if (prices[L] + prices[R] > 10) R--; else L++;. What it does NOT do: it does NOT sort the list, does NOT copy items into a second array, and does NOT move data inside RAM — it only changes the two numbers L and R. Why it exists: so the CPU skips huge chunks of impossible pairs safely instead of wasting time or extra RAM.",
     whyItMatters:
-      "The slow beginner way uses two nested loops: pick item 0 and test it against 1, 2, 3, 4, 5… then pick item 1 and test it again. On 10,000 items that is ~50 million checks. Two pointers finishes in at most 10,000 checks (one single walk across the list) with zero extra memory.",
+      "Without two pointers, a beginner writes a loop inside a loop: pick item 0 and test it against 1, 2, 3, 4, 5… then pick item 1 and test it again. On 10,000 items, the CPU executes about 50 million checks. You could use a Hash Map to go faster, but that allocates extra RAM for a whole lookup table. Two pointers finishes in at most 10,000 steps (one single walk) using zero extra RAM.",
     thinkFirst: [
       {
         question: "Is the array already sorted?",
@@ -225,13 +233,13 @@ const TWO_POINTERS_CARD: StudyCard = {
       ml: {
         category: "തരം: Searching & comparing pattern (ഇത് sorting അല്ല)",
         oneLiner:
-          "Two pointers എന്നത് smart searching/comparing രീതിയാണ് — sorting അല്ല. ക്രമീകരിച്ച (sorted) ലിസ്റ്റിൽ L, R എന്ന രണ്ട് സ്ഥാന നമ്പറുകൾ വെച്ച് ഒരൊറ്റ തവണ നടന്നാൽ തന്നെ ശരിയായ ജോഡി കണ്ടെത്താം, അല്ലെങ്കിൽ duplicates ഒഴിവാക്കാം.",
+          "RAM-ൽ അടുത്തടുത്ത് കിടക്കുന്ന ഒരു ലിസ്റ്റിൽ രണ്ട് സാധാരണ index നമ്പറുകൾ (L, R) ഒരു loop-ൽ വെച്ച്, രണ്ട് അറ്റങ്ങളിൽ നിന്നും (അല്ലെങ്കിൽ ഇടത്ത് നിന്ന് slow/fast ആയി) ഒരൊറ്റ നടത്തത്തിൽ ജോഡി കണ്ടെത്താനോ duplicates നീക്കാനോ ഉപയോഗിക്കുന്ന രീതി — ഇത് sorting അല്ല, array copy ചെയ്യുകയുമില്ല.",
         whatIsIt:
-          "ഇവിടെ 'pointer' എന്നത് പേടിക്കേണ്ട ഒന്നുമല്ല. ലിസ്റ്റിലെ ഒരു സ്ഥാനം (index) ഓർത്തു വെക്കുന്ന വെറുമൊരു നമ്പർ വേരിയബിൾ മാത്രമാണ് — ഉദാഹരണത്തിന് L = 0 (ആദ്യത്തേത്), R = 5 (അവസാനത്തേത്).",
+          "ആദ്യം ഇത് എവിടെയാണ് നടക്കുന്നത് എന്ന് നോക്കാം: നിങ്ങളുടെ ലിസ്റ്റ് (array) RAM-ലാണ് ഇരിക്കുന്നത് (ഡാറ്റ മാത്രം വെക്കുന്ന മേശ — RAM-ന് സ്വന്തമായി ബുദ്ധിയില്ല). ഇവിടെ 'pointer' എന്നത് പേടിക്കേണ്ട ഹാർഡ്വെയർ അഡ്രസ്സ് ഒന്നുമല്ല! let L = 0, R = prices.length - 1; എന്ന രണ്ട് ചെറിയ നമ്പർ വേരിയബിളുകൾ മാത്രമാണ് — running function-ന്റെ Stack-ൽ (അല്ലെങ്കിൽ CPU chip-നകത്ത്) CPU ഇവ സൂക്ഷിക്കുന്നു. ഓരോ loop-ലും CPU prices[L]-ഉം prices[R]-ഉം വായിച്ച് കൂട്ടുന്നു: if (prices[L] + prices[R] > 10) R--; else L++;. ഇത് ചെയ്യാത്ത കാര്യങ്ങൾ: ഇത് array sort ചെയ്യുന്നില്ല, copy ഉണ്ടാക്കുന്നില്ല, RAM-ലെ ഡാറ്റ നീക്കുന്നില്ല — L, R എന്ന രണ്ട് നമ്പറുകൾ മാത്രമേ മാറ്റുന്നുള്ളൂ. എന്തിന് വേണം: അസാധ്യമായ ജോഡികൾ സുരക്ഷിതമായി ഒഴിവാക്കി CPU സമയവും അധിക RAM-ഉം ലാഭിക്കാൻ.",
         whyItMatters:
-          "സാധാരണ രീതിയിൽ രണ്ട് loop ഉപയോഗിച്ച് എല്ലാ ജോഡികളും ഒന്നൊന്നായി നോക്കണം. 10,000 നമ്പറുകൾ ഉണ്ടെങ്കിൽ ഏകദേശം 5 കോടി ചെക്കിംഗാകും. Two pointers ഒറ്റ നടത്തത്തിൽ, അധിക മെമ്മറി ഇല്ലാതെ ഇത് തീർക്കുന്നു.",
+          "Two pointers ഇല്ലെങ്കിൽ ഒരു loop-ന് ഉള്ളിൽ മറ്റൊരു loop വെച്ച് എല്ലാ ജോഡികളും ഒന്നൊന്നായി നോക്കേണ്ടി വരും. 10,000 items ഉണ്ടെങ്കിൽ CPU ഏകദേശം 5 കോടി ചെക്കിംഗുകൾ ചെയ്യണം! Hash Map ഉപയോഗിച്ചാൽ വേഗം കൂടും, പക്ഷെ അധിക RAM വേണ്ടി വരും. Two pointers ഒറ്റ നടത്തത്തിൽ (പരമാവധി 10,000 steps) അധിക RAM ഒട്ടുമില്ലാതെ തീർക്കുന്നു.",
         analogy:
-          "വില അനുസരിച്ച് ക്രമീകരിച്ച ഒരു ലിസ്റ്റിൽ ഇടത് വിരൽ ഏറ്റവും വില കുറഞ്ഞതിലും വലത് വിരൽ ഏറ്റവും വില കൂടിയതിലും വെക്കുന്നത് പോലെയാണ്. ആകെത്തുക കൂടുതലാണെങ്കിൽ വലത് വിരൽ ഇടത്തോട്ട് നീക്കുക; കുറവാണെങ്കിൽ ഇടത് വിരൽ വലത്തോട്ട് നീക്കുക.",
+          "അടുക്കളയിലെ ഭിത്തിയിൽ വില അനുസരിച്ച് ക്രമീകരിച്ചു തൂക്കിയ price tag-ുകൾ (RAM-ലെ array) സങ്കൽപ്പിക്കുക. പാചകക്കാരൻ (CPU) ഇടത് വിരൽ L ഏറ്റവും വില കുറഞ്ഞതിലും വലത് വിരൽ R ഏറ്റവും വില കൂടിയതിലും വെക്കുന്നു. ആകെത്തുക 10 ആക്കാൻ: തുക കൂടുതലാണെങ്കിൽ R ഇടത്തോട്ട് നീക്കുക; കുറവാണെങ്കിൽ L വലത്തോട്ട് നീക്കുക. Tag-ുകൾ മാറ്റിവെക്കുകയോ പുതിയ ഭിത്തി പണിയുകയോ ചെയ്യുന്നില്ല — രണ്ട് വിരലുകൾ മാത്രം, ഒരൊറ്റ നടത്തം.",
         realWorldUse:
           "ക്രമീകരിച്ച രണ്ട് log ഫയലുകൾ ഒന്നിച്ചു ചേർക്കൽ (merge), അധിക മെമ്മറി ഇല്ലാതെ രണ്ട് sorted user ID ലിസ്റ്റുകൾ താരതമ്യം ചെയ്യൽ, sorted ഫീഡിലെ duplicates നീക്കൽ.",
         thinkFirst: [
@@ -692,10 +700,17 @@ const SLIDING_WINDOW_CARD: StudyCard = {
   slug: "sliding-window-fixed-and-variable",
   title: "Sliding window (fixed & variable)",
   category: "Type: Subarray & substring counting pattern",
+  prerequisites: [
+    {
+      moduleNumber: 2,
+      slug: "two-pointers",
+      label: "Two pointers",
+    },
+  ],
   oneLiner:
-    "Sliding window is a counting/tracking technique for side-by-side items (not sorting). Keep a moving frame over the list and update your answer by adding the new item and dropping the old one.",
+    "Slide a tiny moving frame (just two index numbers L and R in your loop, not a copied array) across side-by-side items in RAM — updating the running total by adding the new right item and dropping the old left item.",
   analogy:
-    "Imagine looking through a cardboard cutout showing 3 fence posts at a time. When you walk 1 step right, you do not re-count the 2 posts that are still inside — you only subtract the post that left on the left and add the new post that entered on the right.",
+    "Picture 6 fence posts standing side-by-side in a row (your array in RAM). You hold a cardboard cutout showing 3 posts at a time, while your notebook holds just one number: the current sum. When you step 1 post right, you do NOT re-count the 2 posts still inside the frame or build a new fence — you only cross out the post that left on the left and add the new post that entered on the right.",
   whenToUse:
     "Questions asking for the max sum, average, longest, or shortest CONTIGUOUS (side-by-side) subarray or substring.",
   complexityOrCost: "Time O(n) · Space O(1) or O(k)",
@@ -703,9 +718,9 @@ const SLIDING_WINDOW_CARD: StudyCard = {
     "Forgetting to subtract the item leaving the left side, or using sliding window when the problem asks for non-contiguous items.",
   guide: {
     whatIsIt:
-      "A 'window' is just a slice of neighbors inside an array between index L (left edge) and index R (right edge). Fixed window means the slice always has the same size k (like 3 items). Variable window grows and shrinks as needed.",
+      "Physical layer first: the full array sits side-by-side in RAM (short-term memory — zero brain). A sliding window is NOT a new sliced array copied into RAM every step! It lives as just two tiny index variables (L and R) plus one running sum variable on your function's Stack, updated directly by the CPU inside a single loop: sum += nums[R]; sum -= nums[R - k];. What it does NOT do: it does NOT call slice() (which wastes RAM allocating copies), does NOT sort, and cannot jump across non-neighboring items. Why it exists: because adjacent windows share almost all the same numbers, reusing the old total saves the CPU from repeating the exact same additions thousands of times.",
     whyItMatters:
-      "Without a sliding window, you re-add the same overlapping numbers over and over for every starting spot. Reusing the previous sum cuts the work from O(n × k) down to a single O(n) walk.",
+      "Without a sliding window, checking every 1,000-item slice inside a 100,000-item array forces the CPU to run 100 million additions (O(n × k) work). Sliding the frame updates just 2 slots per step — cutting that down to 100,000 steps (one single O(n) pass) with zero extra array copies in RAM.",
     thinkFirst: [
       {
         question: "Must the items be contiguous (side-by-side with no gaps)?",
@@ -773,6 +788,64 @@ const SLIDING_WINDOW_CARD: StudyCard = {
   return best;
 }`,
     },
+    fadedCode: {
+      title: "maxWindowSum (fixed window k) — fill the missing line",
+      prompt:
+        "After adding the new right item nums[R], which line keeps the window size equal to k?",
+      codeBefore: `for (let R = k; R < nums.length; R++) {
+  sum += nums[R];
+  `,
+      codeAfter: `
+  if (sum > best) best = sum;
+}`,
+      options: [
+        {
+          label: "sum -= nums[R - k];",
+          isCorrect: true,
+          feedback:
+            "Yes! Dropping the item that just fell off the left edge keeps the window at exact size k in O(1).",
+        },
+        {
+          label: "sum -= nums[0];",
+          isCorrect: false,
+          feedback:
+            "That always subtracts slot 0 instead of the moving left edge — wrong on every slide after the first!",
+        },
+        {
+          label: "sum = 0;",
+          isCorrect: false,
+          feedback:
+            "Wiping sum to 0 throws away the overlapping items still inside the frame and breaks the running total.",
+        },
+      ],
+    },
+    patternDrill: [
+      {
+        scenario: "Find the maximum sum of any 5 side-by-side (contiguous) numbers in an array.",
+        choices: ["Fixed Sliding Window", "Two Pointers", "Hash Map"],
+        answer: "Fixed Sliding Window",
+        why: "Contiguous fixed-size k slices are the classic fixed sliding window (+newRight, -oldLeft).",
+      },
+      {
+        scenario: "Find the longest substring with no repeating characters.",
+        choices: ["Fixed Sliding Window", "Variable Sliding Window", "Binary Search"],
+        answer: "Variable Sliding Window",
+        why: "Expand R to include new characters and shrink L whenever a duplicate enters the window.",
+      },
+      {
+        scenario:
+          "Find two numbers summing to target in an UNSORTED array and return their indices.",
+        choices: ["Fixed Sliding Window", "Variable Sliding Window", "Hash Map"],
+        answer: "Hash Map",
+        why: "The pair does not have to be side-by-side, so a Hash Map finds complements in O(n).",
+      },
+      {
+        scenario: "Find a pair summing to target in a SORTED array using O(1) extra memory.",
+        choices: ["Variable Sliding Window", "Opposite-ends Two Pointers", "Hash Map"],
+        answer: "Opposite-ends Two Pointers",
+        why: "Sorted order plus non-contiguous pair lookup fits inward L/R two pointers.",
+      },
+    ],
     interview: {
       howItIsAsked: [
         "Maximum sum / average of subarray of size k",
@@ -817,6 +890,172 @@ const SLIDING_WINDOW_CARD: StudyCard = {
         },
       ],
     },
+    translations: {
+      ml: {
+        category: "തരം: Subarray & substring counting pattern",
+        oneLiner:
+          "RAM-ൽ അടുത്തടുത്ത് കിടക്കുന്ന items-ന് മുകളിലൂടെ രണ്ട് സാധാരണ index നമ്പറുകൾ (L, R) ഒരു ചട്ടക്കൂട് പോലെ നീക്കി, പുതിയ വലത് item കൂട്ടി പഴയ ഇടത് item കുറച്ച് ഒറ്റ നടത്തത്തിൽ തുക കണ്ടെത്തുന്ന രീതി — പുതിയ array copy ചെയ്യുന്നില്ല.",
+        whatIsIt:
+          "ആദ്യം physical layer നോക്കാം: മുഴുവൻ array-യും RAM-ൽ അടുത്തടുത്ത് ഇരിക്കുന്നു. Sliding window എന്നാൽ ഓരോ ഘട്ടത്തിലും slice() ചെയ്ത് പുതിയ array ഉണ്ടാക്കുകയല്ല! running function-ന്റെ Stack-ൽ L, R എന്ന രണ്ട് index നമ്പറുകളും sum എന്ന ഒരു വേരിയബിളും മാത്രമാണ് ഉള്ളത്. CPU ഓരോ loop-ലും sum += nums[R]; sum -= nums[R - k]; എന്ന് 2 ചെറിയ മാറ്റങ്ങൾ മാത്രം ചെയ്യുന്നു. ഇത് ചെയ്യാത്തത്: ഇത് പുതിയ array copy ചെയ്യുന്നില്ല, sort ചെയ്യുന്നില്ല, വിട്ടുവിട്ടുള്ള (non-contiguous) items-ൽ ഉപയോഗിക്കാനും കഴിയില്ല.",
+        whyItMatters:
+          "Sliding window ഇല്ലെങ്കിൽ 1,00,000 items-ൽ 1,000 വലിപ്പമുള്ള ഓരോ slice-ഉം വീണ്ടും വീണ്ടും കൂട്ടാൻ CPU-ന് 10 കോടി കണക്കുകൂട്ടൽ വേണ്ടി വരും (O(n × k)). Window നീക്കുമ്പോൾ ഓരോ step-ലും 2 items മാത്രം അപ്ഡേറ്റ് ചെയ്യുന്നതിനാൽ 1,00,000 steps-ൽ (O(n)) അധിക RAM ഇല്ലാതെ തീർക്കാം.",
+        analogy:
+          "വരിവരിയായി നിൽക്കുന്ന 6 വേലിത്തൂണുകൾ (RAM-ലെ array) സങ്കൽപ്പിക്കുക. ഒരു സമയം 3 തൂണുകൾ മാത്രം കാണുന്ന ഒരു കാർഡ്ബോർഡ് ഫ്രെയിമും തുക എഴുതിയ ഒരു നോട്ട്ബുക്കും നിങ്ങളുടെ കയ്യിലുണ്ട്. 1 തൂൺ വലത്തോട്ട് നീങ്ങുമ്പോൾ നടുവിലുള്ള 2 തൂണുകൾ വീണ്ടും എണ്ണുകയല്ല — ഇടത്തേക്ക് പുറത്തുപോയ തൂൺ കുറച്ച്, വലത്തുനിന്ന് കയറിയ പുതിയ തൂൺ മാത്രം കൂട്ടിയാൽ മതി.",
+        realWorldUse:
+          "API rate limiters ('കഴിഞ്ഞ 60 സെക്കൻഡിൽ പരമാവധി 100 requests'), സ്റ്റോക്ക്/സെൻസർ ഡാഷ്ബോർഡുകളിലെ moving average, live logs-ലെ error burst കണ്ടെത്തൽ.",
+        thinkFirst: [
+          {
+            question: "Items അടുത്തടുത്ത് (contiguous, ഇടവേളയില്ലാതെ) ആകണോ?",
+            ifYes: "Sliding window നന്നായി യോജിക്കും — L ഉം R ഉം moving edges ആയി വെക്കുക.",
+            ifNo: "Sliding window ഉപയോഗിക്കരുത്. Hash Map, Two Pointers, അല്ലെങ്കിൽ DP ഉപയോഗിക്കുക.",
+          },
+          {
+            question: "Window വലിപ്പം സ്ഥിരമാണോ (എപ്പോഴും k items)?",
+            ifYes: "ആദ്യ k items ഒരിക്കൽ കൂട്ടി, പിന്നെ ഓരോ തവണയും +newRight, -oldLeft ചെയ്യുക.",
+            ifNo: "Variable window ഉപയോഗിക്കുക: നിബന്ധന തികയ്ക്കാൻ R വലുതാക്കുക, valid ആയിരിക്കെ L ചുരുക്കുക.",
+          },
+          {
+            question: "Array-യിൽ negative നമ്പറുകൾ ഉണ്ടാകാമോ?",
+            ifYes:
+              "Fixed window പ്രവർത്തിക്കും (best = ആദ്യ window sum എന്ന് തുടങ്ങുക, 0 അല്ല). Variable 'sum >= target' തകരും — prefix sums ഉപയോഗിക്കുക.",
+            ifNo: "Fixed ഉം variable ഉം രണ്ടും O(n) സമയത്ത് സുരക്ഷിതമായി പ്രവർത്തിക്കും.",
+          },
+        ],
+        howItWorks: [
+          "ആദ്യ k items (സ്ഥാനം 0 മുതൽ k - 1 വരെ) കൂട്ടി sum ഉം best ഉം ആയി സൂക്ഷിക്കുക.",
+          "Window 1 സ്ഥാനം വലത്തോട്ട് നീക്കുക: പുതുതായി കയറിയ വലത് item (nums[R]) കൂട്ടുക.",
+          "ഇടതുവശത്ത് പുറത്തുപോയ പഴയ item (nums[L]) കുറയ്ക്കുക.",
+          "പുതിയ sum ഉം best ഉം താരതമ്യം ചെയ്ത് വലുത് സൂക്ഷിക്കുക.",
+          "R array-യുടെ അവസാനമെത്തുന്നതുവരെ തുടരുക, ശേഷം best തിരികെ നൽകുക.",
+        ],
+        wordsToKnow: [
+          {
+            term: "Contiguous",
+            plain: "ഇടവേളയില്ലാതെ പരസ്പരം അടുത്തടുത്ത് കിടക്കുന്ന items.",
+          },
+          {
+            term: "Subarray / Substring",
+            plain: "ഒരു array-യുടെയോ text-ന്റെയോ ഉള്ളിലെ തുടർച്ചയായ കഷ്ണം.",
+          },
+          {
+            term: "Fixed window (size k)",
+            plain: "എപ്പോഴും ഒരേ എണ്ണം items (ഉദാ: 3) ഉൾക്കൊള്ളുന്ന ചട്ടക്കൂട്.",
+          },
+          {
+            term: "O(n × k) vs O(n)",
+            plain:
+              "ഓരോ തവണയും k items വീണ്ടും കൂട്ടുന്നത് slow ആണ്; 2 items മാത്രം മാറ്റുന്നത് ഒറ്റ നടത്തത്തിൽ തീരും.",
+          },
+        ],
+        whenToUse:
+          "അടുത്തടുത്ത് കിടക്കുന്ന (contiguous) subarray അല്ലെങ്കിൽ substring-ന്റെ പരമാവധി തുക, ശരാശരി, ഏറ്റവും നീളമുള്ളത് അല്ലെങ്കിൽ ചെറിയത് കണ്ടെത്താൻ. വിട്ടുവിട്ടുള്ള items-ന് ഉപയോഗിക്കരുത്.",
+        complexityOrCost: "സമയം O(n) · അധിക മെമ്മറി O(1) അല്ലെങ്കിൽ O(k)",
+        commonTrap:
+          "ഇടതുവശത്ത് നിന്ന് പുറത്തുപോകുന്ന item കുറയ്ക്കാൻ മറക്കുന്നത്, അല്ലെങ്കിൽ contiguous അല്ലാത്ത ചോദ്യങ്ങളിൽ sliding window ഉപയോഗിക്കുന്നത്.",
+        edgeCases: [
+          "k array വലിപ്പത്തേക്കാൾ വലുതാണെങ്കിലോ k <= 0 ആണെങ്കിലോ ആദ്യ window തുടങ്ങുന്നതിന് മുൻപേ കൈകാര്യം ചെയ്യുക.",
+          "Negative നമ്പറുകൾ: best = 0 എന്ന് തുടങ്ങരുത് (എല്ലാ sum ഉം negative ആയാൽ 0 തെറ്റാകും — ആദ്യ window sum വെച്ച് തുടങ്ങുക).",
+          "Duplicate അക്ഷരങ്ങൾ/വിലകൾ (variable window): ഇടതുവശം ചുരുക്കുമ്പോൾ boolean അല്ല, frequency Map ഉപയോഗിക്കുക.",
+          "Negative നമ്പറുകൾ + variable 'sum >= target': ഇടതുവശം ചുരുക്കിയാൽ sum കൂടാൻ സാധ്യതയുള്ളതിനാൽ sliding window തകരും.",
+        ],
+        interview: {
+          howItIsAsked: [
+            "Size k ആയ subarray-യുടെ പരമാവധി തുക / ശരാശരി",
+            "ആവർത്തിക്കാത്ത അക്ഷരങ്ങളുള്ള ഏറ്റവും നീളമുള്ള substring",
+            "തുക target-നേക്കാൾ വലുതോ തുല്യമോ ആയ ഏറ്റവും ചെറിയ subarray",
+            "ഒരു string-നുള്ളിലെ എല്ലാ anagrams-ഉം കണ്ടെത്തുക",
+          ],
+          qa: [
+            {
+              question: "Two pointers-ന് പകരം sliding window ആണെന്ന് എങ്ങനെ തിരിച്ചറിയാം?",
+              sampleAnswer:
+                "അടുത്തടുത്ത (contiguous) subarrays അല്ലെങ്കിൽ substrings-ൽ running sum, count, അല്ലെങ്കിൽ character map ട്രാക്ക് ചെയ്യാനാണ് sliding window. Opposite-ends two pointers സാധാരണയായി sorted ജോഡികൾക്കോ അറ്റങ്ങൾ താരതമ്യം ചെയ്യാനോ ആണ്.",
+            },
+            {
+              question:
+                "Negative നമ്പറുകൾ ഉണ്ടെങ്കിൽ 'sum >= k' എന്ന variable sliding window എന്തുകൊണ്ട് പ്രവർത്തിക്കില്ല?",
+              sampleAnswer:
+                "എല്ലാ നമ്പറുകളും non-negative ആയാൽ മാത്രമേ ഇടതുവശം ചുരുക്കുമ്പോൾ sum കുറയുമെന്ന് ഉറപ്പുള്ളൂ. Negative നമ്പറുകൾ ആ നിയമം തകർക്കും — പകരം prefix sums with monotonic deque അല്ലെങ്കിൽ hash map ഉപയോഗിക്കുക.",
+            },
+          ],
+        },
+        fadedCode: {
+          title: "maxWindowSum (fixed window k) — വിട്ട ലൈൻ തിരഞ്ഞെടുക്കുക",
+          prompt: "വലത്തുനിന്ന് nums[R] കൂട്ടിയ ശേഷം window വലിപ്പം k ആയി നിർത്താൻ ഏത് ലൈൻ വേണം?",
+          codeBefore: `for (let R = k; R < nums.length; R++) {
+  sum += nums[R];
+  `,
+          codeAfter: `
+  if (sum > best) best = sum;
+}`,
+          options: [
+            {
+              label: "sum -= nums[R - k];",
+              isCorrect: true,
+              feedback:
+                "അതെ! ഇടതുവശത്ത് പുറത്തുപോയ item കുറയ്ക്കുന്നത് window വലിപ്പം കൃത്യം k ആയി O(1)-ൽ നിർത്തുന്നു.",
+            },
+            {
+              label: "sum -= nums[0];",
+              isCorrect: false,
+              feedback: "അത് എപ്പോഴും 0-ാം സ്ഥാനം മാത്രമേ കുറയ്ക്കൂ — അടുത്ത slide മുതൽ ഉത്തരം തെറ്റും!",
+            },
+            {
+              label: "sum = 0;",
+              isCorrect: false,
+              feedback: "sum പൂജ്യമാക്കിയാൽ ഇപ്പോഴും ഫ്രെയിമിലുള്ള items-ന്റെ തുക കൂടി നഷ്ടപ്പെടും.",
+            },
+          ],
+        },
+        patternDrill: [
+          {
+            scenario: "അടുത്തടുത്ത് കിടക്കുന്ന (contiguous) ഏത് 5 നമ്പറുകളുടെയും പരമാവധി തുക കണ്ടെത്തുക.",
+            choices: ["Fixed Sliding Window", "Two Pointers", "Hash Map"],
+            answer: "Fixed Sliding Window",
+            why: "സ്ഥിരമായ വലിപ്പം k ഉള്ള അടുത്തടുത്ത slice — ഇതാണ് fixed sliding window.",
+          },
+          {
+            scenario: "ആവർത്തിക്കാത്ത അക്ഷരങ്ങളുള്ള ഏറ്റവും നീളമുള്ള substring കണ്ടെത്തുക.",
+            choices: ["Fixed Sliding Window", "Variable Sliding Window", "Binary Search"],
+            answer: "Variable Sliding Window",
+            why: "പുതിയ അക്ഷരം ചേർക്കാൻ R നീക്കി, duplicate വരുമ്പോൾ L ചുരുക്കുക.",
+          },
+          {
+            scenario: "UNSORTED array-ൽ തുക target ആകുന്ന രണ്ട് നമ്പറുകളുടെ index കണ്ടെത്തുക.",
+            choices: ["Fixed Sliding Window", "Variable Sliding Window", "Hash Map"],
+            answer: "Hash Map",
+            why: "അടുത്തടുത്ത നമ്പറുകളല്ല ചോദിക്കുന്നത്, അതിനാൽ Hash Map O(n)-ൽ പരിഹരിക്കും.",
+          },
+          {
+            scenario: "SORTED array-ൽ O(1) അധിക മെമ്മറി വെച്ച് target ജോഡി കണ്ടെത്തുക.",
+            choices: ["Variable Sliding Window", "Opposite-ends Two Pointers", "Hash Map"],
+            answer: "Opposite-ends Two Pointers",
+            why: "Sorted order + ജോഡി കണ്ടെത്തൽ — ഇത് opposite-ends L/R two pointers ആണ്.",
+          },
+        ],
+        quiz: {
+          question:
+            "Size 3 ഉള്ള window [2, 1, 5] (sum = 8). അടുത്ത വലത് നമ്പർ 1 ആണ്. പുതിയ sum എങ്ങനെ കിട്ടും?",
+          options: [
+            {
+              label: "8 - 2 + 1 = 7",
+              isCorrect: true,
+              feedback: "ഇടതുവശത്ത് പുറത്തുപോയ 2 കുറച്ച് വലതുവശത്ത് വന്ന 1 കൂട്ടുക. 1 + 5 വീണ്ടും കൂട്ടേണ്ടതില്ല!",
+            },
+            {
+              label: "8 + 1 = 9",
+              isCorrect: false,
+              feedback: "ഇവിടെ ഇടതുവശത്തെ 2 കുറയ്ക്കാൻ മറന്നു, അപ്പോൾ window-ൽ 4 items ആകും.",
+            },
+            {
+              label: "മൂന്നും വീണ്ടും കൂട്ടുക: 1 + 5 + 1",
+              isCorrect: false,
+              feedback: "ഉത്തരം ശരിയാകുമെങ്കിലും നടുവിലുള്ള items വീണ്ടും കൂട്ടി സമയം പാഴാക്കുന്നു.",
+            },
+          ],
+        },
+      },
+    },
   },
   visual: {
     kind: "array",
@@ -828,6 +1067,7 @@ const SLIDING_WINDOW_CARD: StudyCard = {
         badge: "1 · Initial",
         caption:
           "Build the first window from slot [0] to [2]: 2 + 1 + 5 = 8. Save this as our starting best = 8.",
+        mlCaption: "ആദ്യ window [0] മുതൽ [2] വരെ: 2 + 1 + 5 = 8. ഇത് തുടക്കത്തിലെ best = 8 ആയി സൂക്ഷിക്കാം.",
         window: { start: 0, end: 2, label: "Window k=3", tone: "primary" },
         highlights: [
           { index: 0, tone: "primary" },
@@ -842,11 +1082,30 @@ const SLIDING_WINDOW_CARD: StudyCard = {
           { label: "Sum", value: "8", tone: "primary" },
           { label: "Best", value: "8", tone: "ok" },
         ],
+        predict: {
+          prompt:
+            "Next we slide 1 slot right so 2 leaves and 1 enters. What is the new sum without re-adding everything?",
+          options: [
+            {
+              label: "8 - 2 + 1 = 7",
+              isCorrect: true,
+              feedback: "Subtract the outgoing 2 on the left and add the incoming 1 on the right!",
+            },
+            {
+              label: "8 + 1 = 9",
+              isCorrect: false,
+              feedback:
+                "That forgets to drop the 2 leaving on the left — window would hold 4 items.",
+            },
+          ],
+        },
       },
       {
         badge: "2 · Slide",
         caption:
           "Slide right by 1: 2 leaves on the left (-2) and 1 enters on the right (+1). 8 - 2 + 1 = 7. Best stays 8.",
+        mlCaption:
+          "1 സ്ഥാനം വലത്തോട്ട് നീക്കാം: ഇടത് 2 പോകും (-2), വലത് 1 കയറും (+1). 8 - 2 + 1 = 7. Best ഇപ്പോഴും 8.",
         window: { start: 1, end: 3, label: "Window k=3", tone: "primary" },
         highlights: [
           { index: 0, tone: "bad", tag: "-2" },
@@ -860,11 +1119,29 @@ const SLIDING_WINDOW_CARD: StudyCard = {
           { label: "Sum", value: "7", tone: "neutral" },
           { label: "Best", value: "8", tone: "ok" },
         ],
+        predict: {
+          prompt:
+            "Now sum is 7 and best is 8. Next slide drops 1 and adds 3 (new sum = 9). Should best change?",
+          options: [
+            {
+              label: "Yes — update best = 9",
+              isCorrect: true,
+              feedback: "9 beats 8, so best updates to 9!",
+            },
+            {
+              label: "No — keep best = 8",
+              isCorrect: false,
+              feedback: "We want the MAXIMUM sum, and 9 is bigger than 8.",
+            },
+          ],
+        },
       },
       {
         badge: "3 · New best",
         caption:
           "Slide right again: drop 1 (-1) and add 3 (+3). 7 - 1 + 3 = 9. That beats 8, so update best = 9!",
+        mlCaption:
+          "വീണ്ടും വലത്തോട്ട് നീക്കാം: 1 കുറയ്ക്കും (-1), 3 കൂട്ടും (+3). 7 - 1 + 3 = 9. 8-നേക്കാൾ വലുത് — best = 9!",
         window: { start: 2, end: 4, label: "Best window", tone: "ok" },
         highlights: [
           { index: 1, tone: "bad", tag: "-1" },
@@ -885,6 +1162,8 @@ const SLIDING_WINDOW_CARD: StudyCard = {
         badge: "4 · Done",
         caption:
           "Final slide drops 5 (-5) and adds 2 (+2): 9 - 5 + 2 = 6. Return best = 9 in one single pass.",
+        mlCaption:
+          "അവസാന slide: 5 പോകും (-5), 2 കയറും (+2): 9 - 5 + 2 = 6. ഒരൊറ്റ നടത്തത്തിൽ best = 9 തിരികെ നൽകാം.",
         window: { start: 3, end: 5, label: "Final slice", tone: "neutral" },
         highlights: [
           { index: 2, tone: "bad", tag: "-5" },
@@ -903,635 +1182,27 @@ const SLIDING_WINDOW_CARD: StudyCard = {
   },
 };
 
-const POSTGRES_INDEX_CARD: StudyCard = {
-  moduleNumber: 1,
-  slug: "indexes-b-trees-composite-and-covering-indexes-when-an-index-doesn-t-help",
-  title: "Postgres index vs full scan",
-  category: "Type: Database speed-up tool (fast lookup)",
-  oneLiner:
-    "A B-tree index is a lookup shortcut inside Postgres (like a book's index) so searching a table jumps straight to the right rows instead of reading every single page.",
-  analogy:
-    "To find the word 'Transaction' in a 600-page textbook, you flip to the alphabetical index at the back (2 seconds) instead of reading every chapter from page 1 (2 hours).",
-  whenToUse:
-    "Columns you frequently search in WHERE, match in JOIN, or sort in ORDER BY — especially when a query returns a small slice of rows.",
-  complexityOrCost: "B-tree O(log n) vs Seq Scan O(n)",
-  commonTrap:
-    "Wrapping an indexed column in a function like LOWER(email) hides it from a normal index, and indexing every column slows down writes.",
-  guide: {
-    whatIsIt:
-      "Postgres stores table rows in 8 KB disk blocks called 'pages'. A B-tree index is a small, sorted lookup tree that stores each column value alongside the exact page pointer (called ctid) where that full row lives.",
-    whyItMatters:
-      "Without an index, Postgres has no choice except a Sequential Scan (Seq Scan): read every page from start to finish just in case the row is at the bottom. An index cuts 2,000 disk page reads down to 4.",
-    thinkFirst: [
-      {
-        question: "Does your WHERE filter return a small slice of rows (high selectivity)?",
-        ifYes: "Add a B-tree index on the filter column — expect an Index Scan (fast!).",
-        ifNo: "If 80–95% of rows match (like status = 'active'), Postgres may skip the index and run a Seq Scan.",
-      },
-      {
-        question: "Is the query slow because of a function on the column (like LOWER(email))?",
-        ifYes:
-          "A plain index on email will be skipped — add an expression index on LOWER(email) or store normalized lowercase.",
-        ifNo: "A regular index matches the column directly.",
-      },
-      {
-        question: "Is this table mostly reads or heavy writes?",
-        ifYes: "Keep targeted indexes for your top queries (avoid indexing every column).",
-        ifNo: "Be extra selective — every index slows down INSERT, UPDATE, and DELETE.",
-      },
-    ],
-    howItWorks: [
-      "Start at the top (root) page of the sorted B-tree.",
-      "Compare your search value ('ada@example.com') to decide which branch to follow.",
-      "Follow 1–2 branch pages until you land on the exact leaf page.",
-      "Read the row pointer (ctid) stored on that leaf and jump straight to the matching table page.",
-    ],
-    wordsToKnow: [
-      {
-        term: "Page (8 KB)",
-        plain: "A small chunk of disk where Postgres packs table rows together.",
-      },
-      {
-        term: "B-tree index",
-        plain: "A sorted lookup tree (like a book's A–Z index) that jumps straight to a row.",
-      },
-      {
-        term: "Seq Scan",
-        plain: "Reading every single page in the table from start to finish.",
-      },
-      {
-        term: "ctid",
-        plain: "Postgres's exact room-and-seat address for one row inside a page.",
-      },
-      {
-        term: "O(log n)",
-        plain:
-          "Doubling the table only adds 1 extra jump — stays super fast even at millions of rows.",
-      },
-      {
-        term: "Leftmost prefix",
-        plain: "In an index on (a, b), Postgres can use it for a alone or a + b, not b alone.",
-      },
-    ],
-    realWorldUse:
-      "Fast login lookups by email, loading a user's newest orders sorted by created_at, and powering search filters inside apps like SkillForge.",
-    edgeCases: [
-      "Small tables (a few hundred rows): Postgres often picks Seq Scan on purpose because reading 1–2 pages beats loading an index.",
-      "Low selectivity (example: boolean column or 95% status = 'active'): index hops cost more than scanning straight through.",
-      "Function wrapping (example: WHERE LOWER(email) = ...): normal index on email is skipped unless you create an expression index on LOWER(email).",
-      "Composite index order matters: index on (user_id, created_at) speeds up queries on user_id or both, NOT created_at alone.",
-      "Write overhead: every INSERT, UPDATE, and DELETE must also update every index on that table.",
-    ],
-    codeExample: {
-      language: "sql",
-      title: "Add an index and check the real query plan",
-      code: `CREATE INDEX idx_users_email ON users (email);
-
--- Ask Postgres to show how it executed the query:
-EXPLAIN ANALYZE
-SELECT id, name FROM users WHERE email = 'ada@example.com';
--- Look for "Index Scan" instead of "Seq Scan"!`,
-    },
-    interview: {
-      howItIsAsked: [
-        "Why is my SQL query still doing a Seq Scan even with an index?",
-        "How should I order columns in a composite index?",
-        "What is a covering index (Index-Only Scan)?",
-        "Why not just put an index on every column?",
-      ],
-      qa: [
-        {
-          question: "How do you order columns in a composite index (a, b)?",
-          sampleAnswer:
-            "Put equality filters (WHERE user_id = ...) first, and range/sort filters (WHERE created_at > ... ORDER BY created_at) after. That matches the leftmost prefix rule so Postgres narrows directly to the user's rows in sorted order.",
-        },
-        {
-          question: "What is the trade-off of adding lots of indexes?",
-          sampleAnswer:
-            "Reads get much faster, but writes (INSERT/UPDATE/DELETE) get slower and disk usage grows because Postgres must keep every index in sync on every write.",
-        },
-      ],
-    },
-    quiz: {
-      question:
-        "95% of your users have status = 'active'. Why might Postgres skip your index on status?",
-      options: [
-        {
-          label: "The index is broken",
-          isCorrect: false,
-          feedback:
-            "The index still works — Postgres simply chooses the faster plan automatically.",
-        },
-        {
-          label: "Scanning the table once is faster than jumping around for almost every row",
-          isCorrect: true,
-          feedback:
-            "When nearly all rows match, bouncing between the index and table reads more pages than one straight scan.",
-        },
-        {
-          label: "Postgres never indexes text columns",
-          isCorrect: false,
-          feedback: "Postgres indexes text columns all the time (like email or username).",
-        },
-      ],
-    },
-  },
-  visual: {
-    kind: "compare",
-    title: "Find user by email in 100,000 rows",
-    goal: "Compare pages touched when querying without vs with a B-tree index.",
-    leftLabel: "Sequential scan",
-    rightLabel: "B-tree index",
-    steps: [
-      {
-        badge: "Start",
-        caption: "Query runs: SELECT * FROM users WHERE email = 'ada@example.com'.",
-        left: {
-          title: "Open heap page 0",
-          detail: "Must inspect rows one by one",
-          metric: "1 / 2,000 pages",
-          progress: 6,
-          tone: "warn",
-        },
-        right: {
-          title: "Read root page",
-          detail: "Follow branch matching 'a..m'",
-          metric: "1 / 4 pages",
-          progress: 25,
-          tone: "primary",
-        },
-      },
-      {
-        badge: "Midway",
-        caption:
-          "The index narrows 100,000 rows down to one leaf page in 2 hops. The scan is still reading.",
-        left: {
-          title: "Reading middle pages",
-          detail: "No ordering shortcut available",
-          metric: "1,100 / 2,000 pages",
-          progress: 55,
-          tone: "warn",
-        },
-        right: {
-          title: "Read leaf page",
-          detail: "Locate exact row pointer (ctid)",
-          metric: "3 / 4 pages",
-          progress: 75,
-          tone: "primary",
-        },
-      },
-      {
-        badge: "Result",
-        caption:
-          "Index finishes after 4 page reads (~0.1 ms). Seq scan read the entire table (~25 ms).",
-        left: {
-          title: "Finished full scan",
-          detail: "Read every page to be sure",
-          metric: "2,000 pages · ~25 ms",
-          progress: 100,
-          tone: "bad",
-        },
-        right: {
-          title: "Fetched matching row",
-          detail: "Jumped directly to heap page",
-          metric: "4 pages · ~0.1 ms",
-          progress: 100,
-          tone: "ok",
-        },
-      },
-    ],
-  },
-};
-
-const ROW_LOCKING_CARD: StudyCard = {
-  moduleNumber: 1,
-  slug: "row-locking-deadlocks-and-concurrency-control-select-for-update-optimistic-vs-pessimistic-locking",
-  title: "Row locking (SELECT ... FOR UPDATE)",
-  category: "Type: Database safety tool (prevents double writes)",
-  oneLiner:
-    "Row locking is a safety lock inside Postgres that makes two simultaneous requests take turns on the same row so they never overwrite or oversell data.",
-  analogy:
-    "Two cashiers updating the last item on a paper sheet: handing over one pen means the first cashier finishes crossing out '1 → 0' before the second cashier even reads it.",
-  whenToUse:
-    "Money balances, last-item inventory checkouts, coupon limits, or rules like 'only one active study timer per user'.",
-  complexityOrCost: "Brief wait on hot rows · guarantees accurate data",
-  commonTrap:
-    "Transaction A locks row 1 then row 2 while Transaction B locks row 2 then row 1 — they wait on each other forever (a deadlock). Always lock rows in the same order.",
-  guide: {
-    whatIsIt:
-      "A 'race condition' happens when two requests read the same old value at the same millisecond and both save an update based on stale data. SELECT ... FOR UPDATE tells Postgres: lock this row for my transaction until I commit or roll back.",
-    whyItMatters:
-      "Wrapping queries inside BEGIN ... COMMIT alone does NOT stop two requests from both reading stock = 1 at the same time. Without a lock, two customers can buy the last 1 shoe.",
-    thinkFirst: [
-      {
-        question: "Can two requests read and update the exact same row at the same time?",
-        ifYes:
-          "You need concurrency protection (FOR UPDATE, atomic UPDATE ... WHERE, or a version column).",
-        ifNo: "A normal transaction is enough without blocking concurrent readers.",
-      },
-      {
-        question: "Do conflicts happen often on this row (like a flash sale on 1 item)?",
-        ifYes: "Use pessimistic locking (SELECT ... FOR UPDATE) or an atomic conditional UPDATE.",
-        ifNo: "Use optimistic locking (version column) so reads never wait on locks.",
-      },
-      {
-        question: "Are you locking more than one row inside the same transaction?",
-        ifYes: "Always lock rows in one fixed order (such as ascending id) to prevent deadlocks.",
-        ifNo: "Locking a single row cannot deadlock with itself — still keep the transaction short.",
-      },
-    ],
-    howItWorks: [
-      "Request A starts a transaction and runs SELECT ... FOR UPDATE on the item row.",
-      "Postgres puts a temporary lock on that row owned by Request A.",
-      "Request B arrives at the same moment and tries the same SELECT ... FOR UPDATE — Postgres pauses B cleanly.",
-      "Request A checks stock (1), subtracts 1, updates stock = 0, and COMMITs — releasing the lock.",
-      "Request B now wakes up, reads the fresh stock = 0, and safely returns 'Out of stock'.",
-    ],
-    wordsToKnow: [
-      {
-        term: "Transaction",
-        plain: "A group of SQL steps that all succeed together or all undo together.",
-      },
-      {
-        term: "Race condition",
-        plain: "Two requests run at the same moment and accidentally overwrite each other.",
-      },
-      {
-        term: "Row lock",
-        plain: "A short 'wait your turn' hold placed on one row until COMMIT finishes.",
-      },
-      {
-        term: "Deadlock",
-        plain: "Two requests each hold a lock the other wants, so both wait forever.",
-      },
-    ],
-    realWorldUse:
-      "Ticket booking seats, flash-sale inventory checkout, wallet balance transfers, and enforcing one active study timer per user.",
-    edgeCases: [
-      "Deadlock: Transaction A locks row 1 then row 2 while Transaction B locks row 2 then row 1. Always lock rows in a fixed order (like ascending id) to prevent this.",
-      "Holding a lock during slow external API calls (payments/email): never do HTTP calls inside a locked transaction — keep transactions super short.",
-      "Missing row (id does not exist): handle empty result cleanly before updating.",
-      "High-contention row: use SKIP LOCKED for job queues or atomic UPDATE ... WHERE stock > 0 when you don't need to hold a read lock.",
-    ],
-    codeExample: {
-      language: "sql",
-      title: "Safe last-item checkout inside a transaction",
-      code: `BEGIN;
-
--- Locks this product row until COMMIT or ROLLBACK
-SELECT stock FROM products WHERE id = $1 FOR UPDATE;
-
--- Only runs if stock > 0 in your app logic
-UPDATE products SET stock = stock - 1 WHERE id = $1;
-
-COMMIT;`,
-    },
-    interview: {
-      howItIsAsked: [
-        "How do you prevent overselling the last item in stock?",
-        "Pessimistic locking (FOR UPDATE) vs optimistic locking (version column)?",
-        "What causes a database deadlock and how do you stop it?",
-      ],
-      qa: [
-        {
-          question: "When would you pick pessimistic locking vs optimistic locking?",
-          sampleAnswer:
-            "Pessimistic locking (SELECT ... FOR UPDATE) is best when conflicts happen often (like a flash sale on 1 item). Optimistic locking (UPDATE ... WHERE version = $old) is better when conflicts are rare and you want zero blocking during reads.",
-        },
-        {
-          question: "How do you prevent deadlocks in production?",
-          sampleAnswer:
-            "Acquire locks on multiple rows in a consistent order (for example, sorted by primary key id), keep transactions short without external API calls, and add safe retry logic for Postgres deadlock error 40P01.",
-        },
-      ],
-    },
-    quiz: {
-      question:
-        "Two buyers click 'Buy' at the exact same moment for the last 1 shoe. Request A uses BEGIN + plain SELECT (no FOR UPDATE). What can happen?",
-      options: [
-        {
-          label: "Both see stock = 1 and both orders succeed (oversold!)",
-          isCorrect: true,
-          feedback:
-            "Normal reads never block each other in Postgres. You need FOR UPDATE (or an atomic WHERE stock > 0 update).",
-        },
-        {
-          label: "Postgres automatically stops Request B because of BEGIN",
-          isCorrect: false,
-          feedback:
-            "BEGIN groups queries, but a plain SELECT does not lock the row against another reader.",
-        },
-        {
-          label: "Request A is deleted",
-          isCorrect: false,
-          feedback:
-            "Nothing gets deleted — the bug is that both updates succeed and you charge two people for 1 shoe.",
-        },
-      ],
-    },
-  },
-  visual: {
-    kind: "compare",
-    title: "Two checkouts for the last 1 item",
-    goal: "Watch what happens with no lock vs SELECT ... FOR UPDATE inside a transaction.",
-    leftLabel: "No lock (race)",
-    rightLabel: "FOR UPDATE lock",
-    steps: [
-      {
-        badge: "Read",
-        caption: "Both requests arrive at the same millisecond and read stock = 1.",
-        left: {
-          title: "A & B read stock = 1",
-          detail: "Nothing stops both proceeding",
-          metric: "2 readers in parallel",
-          progress: 35,
-          tone: "warn",
-        },
-        right: {
-          title: "A locks row; B waits",
-          detail: "Row lock blocks B until commit",
-          metric: "1 active writer",
-          progress: 35,
-          tone: "primary",
-        },
-      },
-      {
-        badge: "Write",
-        caption:
-          "Without a lock, both decrement stock. With FOR UPDATE, A commits first and releases the lock.",
-        left: {
-          title: "Both write stock = 0",
-          detail: "B overwrites A's update",
-          metric: "2 orders placed!",
-          progress: 75,
-          tone: "bad",
-        },
-        right: {
-          title: "A commits stock = 0",
-          detail: "Lock released; B reads fresh 0",
-          metric: "1 order committed",
-          progress: 75,
-          tone: "ok",
-        },
-      },
-      {
-        badge: "Outcome",
-        caption:
-          "A regular transaction alone does not block concurrent reads — FOR UPDATE enforces the turn-taking.",
-        left: {
-          title: "Oversold inventory",
-          detail: "Double sale bug in prod",
-          metric: "stock = 0 · 2 charged",
-          progress: 100,
-          tone: "bad",
-        },
-        right: {
-          title: "Consistent state",
-          detail: "B cleanly returns Out of Stock",
-          metric: "stock = 0 · 1 charged",
-          progress: 100,
-          tone: "ok",
-        },
-      },
-    ],
-  },
-};
-
-const URL_ENTER_CARD: StudyCard = {
-  moduleNumber: 1,
-  slug: "what-happens-when-you-type-a-url-and-press-enter-end-to-end",
-  title: "What happens when you type a URL",
-  category: "Type: Networking flow (how a web page loads)",
-  oneLiner:
-    "This is the full journey a web page takes after you press Enter: find the server's number (DNS), open a locked pipe (TCP + TLS), ask for the page (HTTP), and draw it (DOM).",
-  analogy:
-    "It is like ordering a parcel to a friend's house: look up their street address in a phonebook (DNS), knock and verify it's really them (TCP + TLS), ask for the package (HTTP GET), and unbox it on your table (browser render).",
-  whenToUse:
-    "Classic interview question that checks if you understand how the whole web connects — from browser cache down to server and back to pixels.",
-  complexityOrCost: "Typical cold load: 3–5 network round trips before HTML arrives",
-  commonTrap:
-    "Jumping straight to 'browser sends HTTP request' and skipping DNS cache, TCP handshake, or TLS encryption.",
-  guide: {
-    whatIsIt:
-      "Every website lives on a computer identified by a number called an IP address (like 93.184.216.34). Humans type friendly names (example.com). This flow explains every single handoff between pressing Enter and seeing pixels.",
-    whyItMatters:
-      "Once you understand these 6 stops, slow websites stop being magic — you instantly know whether lag comes from DNS lookup, TLS handshake, slow backend API, or heavy JavaScript rendering.",
-    thinkFirst: [
-      {
-        question: "Is this a repeat visit with browser/DNS cache warm?",
-        ifYes:
-          "Some hops (DNS, static assets, or 304 checks) are skipped so the page loads much faster.",
-        ifNo: "Expect the full cold path: DNS lookup → TCP/TLS handshake → HTTP GET → HTML → render.",
-      },
-      {
-        question: "Is the URL served over HTTPS (or HSTS enforced)?",
-        ifYes: "TLS handshake runs right after TCP and before sending cookies/headers.",
-        ifNo: "Traffic travels in plain text — browsers warn users and anyone on the Wi-Fi can read it.",
-      },
-      {
-        question: "Is the page slow before ANY HTML arrives (high TTFB)?",
-        ifYes: "Debug DNS, TLS, CDN cache miss, or your slow backend API / database query.",
-        ifNo: "HTML arrived fast — inspect render-blocking CSS or heavy JS inside DevTools.",
-      },
-    ],
-    howItWorks: [
-      "Parse & check cache: Browser reads the URL and checks if it already saved the page or IP locally.",
-      "DNS lookup: Turns the human domain name into the server's real IP address.",
-      "TCP + TLS handshake: Opens a reliable connection and locks it with HTTPS encryption.",
-      "HTTP request: Sends GET / with your headers and cookies inside the encrypted pipe.",
-      "HTTP response: Server (or CDN) sends back status 200 OK plus HTML (and links to CSS/JS).",
-      "Render: Browser reads HTML/CSS into trees (DOM + CSSOM), runs JS, and paints pixels.",
-    ],
-    wordsToKnow: [
-      {
-        term: "IP address",
-        plain: "A server's real street number on the internet, like 93.184.216.34.",
-      },
-      {
-        term: "DNS",
-        plain: "The internet's phonebook that turns example.com into its IP address.",
-      },
-      {
-        term: "TCP handshake (SYN/ACK)",
-        plain: "A quick 3-step 'hello, can you hear me?' before sending data safely.",
-      },
-      {
-        term: "TLS 1.3 (1-RTT)",
-        plain: "The lock that encrypts HTTPS traffic in 1 back-and-forth trip (round trip).",
-      },
-      {
-        term: "CDN",
-        plain: "A closer copy of a website stored near your city so pages load faster.",
-      },
-      {
-        term: "HSTS",
-        plain: "A browser rule saying 'always use safe HTTPS for this site, never plain HTTP'.",
-      },
-      {
-        term: "DOM + CSSOM",
-        plain: "The browser's internal map of page structure (HTML) and styling (CSS).",
-      },
-    ],
-    realWorldUse:
-      "Debugging slow page loads in Chrome DevTools, configuring CDNs and HTTPS certificates, and understanding why API caching headers matter.",
-    edgeCases: [
-      "Cached DNS / HTTP response: repeat visits often skip network calls or validate with ETag / 304 Not Modified.",
-      "HTTP redirects (301/302) or HSTS upgrade (http → https): adds an extra jump before the real page HTML loads.",
-      "Render-blocking CSS or heavy synchronous JS: delays first paint even after HTML finishes downloading.",
-      "CDN edge hit vs origin miss: static assets and cached HTML return fast from a nearby CDN server without reaching your main backend.",
-    ],
-    codeExample: {
-      language: "http",
-      title: "What actually travels inside the encrypted HTTPS pipe",
-      code: `GET / HTTP/1.1
-Host: example.com
-Accept: text/html
-
---- server responds ---
-HTTP/1.1 200 OK
-Content-Type: text/html; charset=utf-8
-<!doctype html><html>...</html>`,
-    },
-    interview: {
-      howItIsAsked: [
-        "What happens when you type a URL and press Enter?",
-        "How would you debug a website that feels slow to load?",
-        "Why does HTTPS need TLS before HTTP?",
-      ],
-      qa: [
-        {
-          question: "How do you answer 'What happens when you type a URL' clearly in 60 seconds?",
-          sampleAnswer:
-            "I walk through 6 hops in order: (1) browser parses URL and checks caches, (2) DNS resolves domain to IP, (3) TCP + TLS handshake opens an encrypted pipe, (4) browser sends HTTP GET, (5) CDN or origin returns HTML (200 OK), and (6) browser builds DOM/CSSOM, runs JS, and paints pixels.",
-        },
-        {
-          question:
-            "If a page takes 4 seconds before anything appears, which hop do you check first?",
-          sampleAnswer:
-            "Open the browser Network tab waterfall: high DNS/TLS time points to network or missing keep-alive/CDN; high TTFB (Time To First Byte) points to a slow backend query; slow paint after HTML arrives points to large CSS/JS blocking render.",
-        },
-      ],
-    },
-    quiz: {
-      question:
-        "Why does the browser finish the TLS handshake BEFORE sending your HTTP GET request and cookies?",
-      options: [
-        {
-          label: "To keep login cookies and tokens hidden from anyone sniffing the Wi-Fi",
-          isCorrect: true,
-          feedback:
-            "Locking the pipe first makes sure private cookies and headers travel encrypted.",
-        },
-        {
-          label: "Because DNS requires TLS to read HTML",
-          isCorrect: false,
-          feedback:
-            "DNS happens earlier to find the server IP — TLS encrypts the connection to that server.",
-        },
-        {
-          label: "To make the screen larger",
-          isCorrect: false,
-          feedback: "TLS is strictly for security and encryption, not layout.",
-        },
-      ],
-    },
-  },
-  visual: {
-    kind: "flow",
-    title: "From Enter key to painted pixels",
-    goal: "Follow each hop from browser cache through DNS, TCP/TLS, server response, and DOM render.",
-    nodes: [
-      { id: "browser", label: "Browser", sublabel: "Cache & DOM", col: 0, row: 0 },
-      { id: "dns", label: "DNS", sublabel: "Domain → IP", col: 1, row: 0 },
-      { id: "tcp", label: "TCP + TLS", sublabel: "Handshake", col: 2, row: 0 },
-      { id: "server", label: "Origin / CDN", sublabel: "HTTP handler", col: 3, row: 0 },
-      { id: "render", label: "Paint", sublabel: "HTML/CSS/JS", col: 2, row: 1 },
-    ],
-    edges: [
-      { id: "e-dns", from: "browser", to: "dns", label: "lookup" },
-      { id: "e-tcp", from: "dns", to: "tcp", label: "IP" },
-      { id: "e-http", from: "tcp", to: "server", label: "HTTPS GET" },
-      { id: "e-resp", from: "server", to: "render", label: "200 HTML" },
-      { id: "e-paint", from: "render", to: "browser", label: "pixels" },
-    ],
-    steps: [
-      {
-        badge: "1 · Parse",
-        caption:
-          "Browser parses the URL, checks HSTS and local caches, and sees it needs the server's IP address.",
-        activeNodeIds: ["browser"],
-        activeEdgeIds: [],
-        nodeStates: [{ id: "browser", tone: "primary", tag: "parse URL" }],
-        metrics: [{ label: "Step", value: "Local cache check", tone: "neutral" }],
-      },
-      {
-        badge: "2 · DNS",
-        caption:
-          "DNS resolver walks cache → root → TLD → authoritative server to turn the hostname into an IP.",
-        activeNodeIds: ["browser", "dns"],
-        activeEdgeIds: ["e-dns"],
-        packet: { edgeId: "e-dns", label: "query", tone: "primary" },
-        nodeStates: [{ id: "dns", tone: "primary", tag: "resolve IP" }],
-        metrics: [{ label: "Output", value: "93.184.216.34", tone: "primary" }],
-      },
-      {
-        badge: "3 · Handshake",
-        caption:
-          "Browser opens a TCP connection (SYN/SYN-ACK/ACK) and verifies the TLS certificate to encrypt traffic.",
-        activeNodeIds: ["dns", "tcp"],
-        activeEdgeIds: ["e-tcp"],
-        packet: { edgeId: "e-tcp", label: "SYN/TLS", tone: "warn" },
-        nodeStates: [{ id: "tcp", tone: "warn", tag: "encrypted" }],
-        metrics: [{ label: "Security", value: "TLS 1.3 · 1-RTT", tone: "ok" }],
-      },
-      {
-        badge: "4 · Request",
-        caption:
-          "Over the encrypted tunnel, the browser sends GET / with headers and cookies to the CDN or origin.",
-        activeNodeIds: ["tcp", "server"],
-        activeEdgeIds: ["e-http"],
-        packet: { edgeId: "e-http", label: "GET /", tone: "primary" },
-        nodeStates: [{ id: "server", tone: "primary", tag: "handle" }],
-        metrics: [{ label: "Method", value: "HTTPS GET", tone: "primary" }],
-      },
-      {
-        badge: "5 · Response",
-        caption:
-          "Server streams back 200 OK with HTML, caching headers, and links to CSS/JS assets.",
-        activeNodeIds: ["server", "render"],
-        activeEdgeIds: ["e-resp"],
-        packet: { edgeId: "e-resp", label: "HTML", tone: "ok" },
-        nodeStates: [{ id: "render", tone: "ok", tag: "parse DOM" }],
-        metrics: [{ label: "Status", value: "200 OK", tone: "ok" }],
-      },
-      {
-        badge: "6 · Render",
-        caption:
-          "Browser builds DOM + CSSOM, runs JS, lays out elements, and paints the page on screen.",
-        activeNodeIds: ["render", "browser"],
-        activeEdgeIds: ["e-paint"],
-        packet: { edgeId: "e-paint", label: "frame", tone: "ok" },
-        nodeStates: [{ id: "browser", tone: "ok", tag: "visible!" }],
-        metrics: [{ label: "Result", value: "First Contentful Paint", tone: "ok" }],
-      },
-    ],
-  },
-};
-
 export const STUDY_CARDS: readonly StudyCard[] = [
-  // Module 1 pilot visual lessons
-  POSTGRES_INDEX_CARD,
-  ROW_LOCKING_CARD,
-  URL_ENTER_CARD,
+  // Module 1: CS Fundamentals (all 27 topics)
+  ...MODULE_1_CARDS,
 
-  // Module 2.2 Core topics (Two pointers & Sliding window include full SVG lessons)
+  // Module 2.2 Core topics: Two pointers & Sliding window have full guides/SVGs/ML.
+  // The remaining 15 of 17 M2 cards stay short study cards (no full guide/category/translations.ml) until the M2 Stage 2 build.
   {
     moduleNumber: 2,
     slug: "arrays-and-hashing",
     title: "Arrays and hashing",
-    oneLiner: "Trade O(n) hash map memory for O(1) lookups instead of nested O(n²) loops.",
+    prerequisites: [
+      {
+        moduleNumber: 1,
+        slug: "memory-stack-vs-heap-virtual-memory-paging-garbage-collection-basics",
+        label: "Memory: stack, heap & GC",
+      },
+    ],
+    oneLiner:
+      "Store data in a row of numbered RAM lockers (Array) or a labeled lookup table on the Heap (Hash Map: const seen = new Map(); seen.set(id, true)) so the CPU finds any value in 1 jump instead of scanning the whole list again.",
     analogy:
-      "A labeled coat check where a ticket finds your jacket immediately instead of checking every hanger.",
+      "Picture a coat check inside a hall (your app's RAM — holds data, zero brain). An array is hangers 0, 1, 2… side-by-side: instant if you know the slot number, slow if you check every coat for a name. A hash map is a ticket desk that turns 'Asha' directly into her exact locker number in 1 step. It is NOT a database on SSD and does NOT keep items sorted — it trades a little extra Heap RAM for instant 1-step lookups so your loop finishes in O(n) instead of O(n²) (nested-loop checks).",
     whenToUse:
       "Duplicate checks, frequency counts, anagrams, grouping keys, or 'find complement' problems.",
     complexityOrCost: "Time O(n) · Space O(n)",
@@ -1544,8 +1215,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "prefix-sums",
     title: "Prefix sums",
-    oneLiner: "Precompute running totals once so any subarray sum is a single subtraction.",
-    analogy: "Odometer readings: distance between mile markers B and A is reading(B) − reading(A).",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "arrays-and-hashing",
+        label: "Arrays and hashing",
+      },
+    ],
+    oneLiner:
+      "Walk the array once and save running totals in a small helper array in RAM (prefix[i + 1] = prefix[i] + nums[i]) so the CPU answers any slice sum with one subtraction instead of re-looping.",
+    analogy:
+      "Picture a car's odometer keeping a running mile count (stored in RAM as a small extra array, not altering the road itself). To find the miles between marker 2 and marker 5, you do NOT re-drive the stretch — you just subtract: odometer[5] - odometer[2]. It does NOT change the original array and cannot handle frequent edits cleanly without rebuilding; it exists so repeated sum queries stop forcing the CPU to re-add the same slots over and over.",
     whenToUse:
       "Repeated range sum queries, subarray sum equals K (with a hash map), or equilibrium index.",
     complexityOrCost: "Build O(n) · Query O(1)",
@@ -1555,9 +1235,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "stacks-and-monotonic-stacks",
     title: "Stacks and monotonic stacks",
+    prerequisites: [
+      {
+        moduleNumber: 1,
+        slug: "memory-stack-vs-heap-virtual-memory-paging-garbage-collection-basics",
+        label: "Memory: stack, heap & GC",
+      },
+    ],
     oneLiner:
-      "Keep only unresolved items in last-in, first-out order to match pairs or find the next greater value.",
-    analogy: "A stack of plates where the newest open question is always the first one you close.",
+      "Keep unresolved items in a simple JS array on the Heap using only push() and pop() (last-in, first-out) so the CPU closes matching brackets or spots the next bigger number in one single pass.",
+    analogy:
+      "Picture a cafeteria plate pile on the counter: you only put a plate on top (stack.push(i)) and take the top plate off (stack.pop()). Clear up the mix-up: this is your OWN array sitting in Heap RAM — NOT the OS/thread's tiny Call Stack that runs your functions! It does NOT let you peek at the bottom directly, and exists so open questions stay neatly lined up until the next matching item knocks them off — avoiding slow nested loops.",
     whenToUse:
       "Parentheses, undo history, next greater/smaller element, daily temperatures, histogram area.",
     complexityOrCost: "Time O(n) amortized · Space O(n)",
@@ -1567,10 +1255,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "binary-search-including-rotated-arrays-and-binary-search-on-the-answer",
     title: "Binary search",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "arrays-and-hashing",
+        label: "Arrays and hashing",
+      },
+    ],
     oneLiner:
-      "Cut the search space in half every step whenever a check flips cleanly from false to true.",
+      "When a sorted array sits side-by-side in RAM, jump straight to the middle slot (mid = Math.floor((L + R) / 2)) and throw away half the remaining range every loop step — finding 1 item in 1,000,000 in just 20 checks.",
     analogy:
-      "Guessing a number by always checking the middle and throwing away the impossible half.",
+      "Picture flipping open a numbered paper dictionary sitting flat on your desk (sorted array in RAM where the CPU can jump straight to any page in 1 step). Check the middle page: if your word comes earlier, throw away the entire right half! It does NOT sort unsorted data, does NOT work on linked lists (no instant middle jump), and exists so a search over millions of items finishes in ~20 CPU steps instead of 1,000,000.",
     whenToUse:
       "Sorted arrays, rotated sorted arrays, or finding the minimum feasible speed/capacity ('search on answer').",
     complexityOrCost: "Time O(log n) · Space O(1)",
@@ -1580,10 +1275,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "linked-lists-reversal-fast-slow-pointers-merging",
     title: "Linked lists",
+    prerequisites: [
+      {
+        moduleNumber: 1,
+        slug: "memory-stack-vs-heap-virtual-memory-paging-garbage-collection-basics",
+        label: "Memory: stack, heap & GC",
+      },
+    ],
     oneLiner:
-      "Rewire node pointers carefully, using a dummy head and fast/slow runners to avoid edge-case bugs.",
+      "Chain separate objects scattered across Heap RAM where each object holds a value and a next bookmark (node.next = otherNode) — letting your loop insert, delete, or rewire links without shifting every item over.",
     analogy:
-      "Uncoupling and re-coupling train cars one link at a time without losing the rest of the train.",
+      "Picture a treasure hunt of separate envelopes scattered around a warehouse (Heap RAM), where each envelope only holds a clue pointing to the next envelope — unlike an array's tight side-by-side lockers. Linked lists do NOT let the CPU jump straight to item #50 (you must follow 50 clues one by one!), and they use extra RAM per clue. They exist so splicing or unlinking train cars updates just one reference without sliding millions of neighbors.",
     whenToUse: "In-place reversal, cycle detection, finding the middle, or merging sorted lists.",
     complexityOrCost: "Time O(n) · Space O(1)",
     commonTrap:
@@ -1593,10 +1295,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "recursion-and-backtracking-subsets-permutations-combinations-n-queens",
     title: "Recursion and backtracking",
+    prerequisites: [
+      {
+        moduleNumber: 1,
+        slug: "memory-stack-vs-heap-virtual-memory-paging-garbage-collection-basics",
+        label: "Memory: stack, heap & GC",
+      },
+    ],
     oneLiner:
-      "Explore one choice at a time: choose, recurse, then undo the choice so siblings stay clean.",
+      "Have a function call itself to try one choice at a time (path.push(x); dfs(); path.pop()) — leaning on the thread's Call Stack in RAM to remember where to step back when a branch hits a dead end.",
     analogy:
-      "Walking a maze with chalk marks: erase the mark when a dead end forces you to step back.",
+      "Picture exploring a maze with a stack of sticky notes in your pocket (your thread's Call Stack in RAM — real memory that holds one note per active call, zero magic!). At each fork, write down your turn, step forward, and when you hit a wall, peel off the note, erase your chalk mark (path.pop()), and try the next doorway. It does NOT run branches in parallel and crashes with StackOverflow if you forget a stop rule (base case).",
     whenToUse:
       "Subsets, permutations, combinations, word search, Sudoku, or constraint satisfaction.",
     complexityOrCost: "Typically exponential (O(2^n) or O(n!))",
@@ -1607,9 +1316,22 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "trees-dfs-bfs-traversals-bst-operations-lowest-common-ancestor-diameter-serialization",
     title: "Trees (DFS & BFS)",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "linked-lists-reversal-fast-slow-pointers-merging",
+        label: "Linked lists",
+      },
+      {
+        moduleNumber: 2,
+        slug: "recursion-and-backtracking-subsets-permutations-combinations-n-queens",
+        label: "Recursion and backtracking",
+      },
+    ],
     oneLiner:
-      "Break tree problems into what a node gets from its left and right subtrees (or visit level by level).",
-    analogy: "A manager asking each team lead for a summary before combining them into one report.",
+      "Connect Heap objects in a top-down family chart (node.left and node.right, with zero loops) so your code either dives deep down one branch (DFS using the Call Stack) or scans row by row (BFS using a Queue array in RAM).",
+    analogy:
+      "Picture a company org chart pinned on the wall (nodes live as scattered objects on Heap RAM connected by left/right references — NOT a flat sorted array and NOT a database on disk!). DFS acts like a manager asking each team lead for a bottom-up summary; BFS visits everyone floor by floor using a waiting line (queue). Trees exist because branching lookups skip huge subtrees instead of scanning every single record.",
     whenToUse: "Depth/height, diameter, LCA, BST validation, level-order views, and serialization.",
     complexityOrCost: "Time O(n) · Space O(h) DFS / O(w) BFS",
     commonTrap:
@@ -1619,10 +1341,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "heaps-and-priority-queues-top-k-merge-k-sorted-lists-two-heap-median",
     title: "Heaps and priority queues",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "trees-dfs-bfs-traversals-bst-operations-lowest-common-ancestor-diameter-serialization",
+        label: "Trees (DFS & BFS)",
+      },
+    ],
     oneLiner:
-      "Keep the smallest or largest item at the front while items arrive and leave continuously.",
+      "Store items in a compact tree packed inside a plain RAM array so the smallest (or biggest) item always floats to slot [0] in O(1) — updating in O(log k) without re-sorting the entire list.",
     analogy:
-      "An ER triage desk that always sees the most urgent patient first instead of re-sorting the lobby.",
+      "Picture an ER triage desk that always hands the doctor the most urgent patient first instead of re-sorting the whole waiting room every time someone walks in. Clear up the #1 mix-up: a Binary Heap (priority queue) is a sorted-top data structure inside an array — completely DIFFERENT from the 'Heap memory' area in RAM where JS stores objects! It does NOT keep the entire list sorted, only the #1 front item, saving massive CPU work on Top-K streams.",
     whenToUse:
       "Top-K frequent/largest, merging K sorted streams, running median (two heaps), or Dijkstra.",
     complexityOrCost: "Push/Pop O(log k) · Peek O(1)",
@@ -1632,10 +1361,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "intervals-merge-insert-meeting-rooms",
     title: "Intervals",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "arrays-and-hashing",
+        label: "Arrays and hashing",
+      },
+    ],
     oneLiner:
-      "Sort ranges by start time (or end time for scheduling) so overlaps only happen with the active range.",
+      "Sort [start, end] pairs in RAM by start time first (intervals.sort((a, b) => a[0] - b[0])) so any overlapping range is guaranteed to touch the very last merged block in your output array.",
     analogy:
-      "Laying calendar blocks on a whiteboard from left to right and fusing touching blocks.",
+      "Picture sliding paper meeting strips across a whiteboard timeline from left to right (RAM array sorted by start minute). Because strips arrive in order, you only ever check whether the new strip touches the single active strip at the right edge — never every earlier strip! Sorting does NOT merge anything by itself; you still loop once to fuse touching ends, turning messy O(n²) pairwise checks (nested-loop checks) into one clean pass.",
     whenToUse: "Merge/insert intervals, overlapping meetings, or minimum rooms/removals.",
     complexityOrCost: "Time O(n log n) sort · Space O(n)",
     commonTrap:
@@ -1645,10 +1381,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "greedy-algorithms",
     title: "Greedy algorithms",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "intervals-merge-insert-meeting-rooms",
+        label: "Intervals",
+      },
+    ],
     oneLiner:
-      "Take the best local step right now when you can prove it never blocks the best global answer.",
+      "Make the single best-looking step right now inside a loop (often after sorting in RAM) and never look back — working ONLY when you can prove a local shortcut never ruins the final answer.",
     analogy:
-      "Always booking the meeting that ends earliest to leave the most room for the rest of the day.",
+      "Picture filling a day's calendar by always booking the meeting that ends earliest — leaving the maximum free hours for whatever comes next. The CPU does NOT build a giant backup table in RAM or backtrack to test every combination; it commits on the spot. That makes greedy blazing fast (O(n) or O(n log n)), but dangerous if guessed blindly: one counterexample (like weird coin sizes [1, 3, 4] for target 6) breaks it silently.",
     whenToUse:
       "Jump game, gas station, interval scheduling, stock buy/sell II, or Huffman-like merges.",
     complexityOrCost: "Usually O(n) or O(n log n)",
@@ -1659,10 +1402,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "graphs-bfs-dfs-grid-problems-connected-components-cycle-detection-topological-sort-union-find-dijkstra",
     title: "Graphs (BFS, DFS, Topo, Dijkstra)",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "trees-dfs-bfs-traversals-bst-operations-lowest-common-ancestor-diameter-serialization",
+        label: "Trees (DFS & BFS)",
+      },
+    ],
     oneLiner:
-      "Model relationships as nodes and edges, and always track visited nodes so cycles never trap you.",
+      "Represent connected things (roads, users, tasks) as an object/Map of neighbor lists in Heap RAM (adj.get(u)) and keep a visited Set in RAM so loops and cycles never trap the CPU forever.",
     analogy:
-      "Exploring a city map: BFS expands ring by ring (shortest hops); DFS follows one street until it ends.",
+      "Picture a city subway map: stations are nodes, tracks are edges, and unlike a tree, tracks can loop back in circles! The map lives in Heap RAM as neighbor lists, while a checklist (visited Set) marks every station you already entered. Without that checklist, BFS/DFS walks in circles forever until RAM or the Call Stack crashes. BFS spreads ring-by-ring (shortest hops); DFS follows one street until it ends.",
     whenToUse:
       "Grids/islands, shortest path, prerequisites (topo sort), connectivity (Union-Find), cycle detection.",
     complexityOrCost: "Time O(V + E) unweighted · O(E log V) Dijkstra",
@@ -1673,10 +1423,22 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "dynamic-programming-1d-2d-grid-0-1-and-unbounded-knapsack-lis-lcs-edit-distance-stock-problems-state-machine",
     title: "Dynamic programming",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "recursion-and-backtracking-subsets-permutations-combinations-n-queens",
+        label: "Recursion and backtracking",
+      },
+      {
+        moduleNumber: 2,
+        slug: "arrays-and-hashing",
+        label: "Arrays and hashing",
+      },
+    ],
     oneLiner:
-      "Cache answers to repeated subproblems so you compute each state once instead of exponentially often.",
+      "Save the answer to each smaller subproblem inside a plain array or Map in RAM (if (memo.has(k)) return memo.get(k)) so the CPU computes each state once instead of repeating identical branches millions of times.",
     analogy:
-      "Writing subtotal costs on sticky notes instead of recounting the same aisle every time.",
+      "Picture tallying a giant receipt by jotting each aisle's subtotal on a sticky note on the counter (your dp array or memo Map in RAM). When a later step asks for aisle 3 again, you read the note in 1 instant instead of re-counting every item! DP is NOT magic AI and NOT guessing — it simply trades a tiny bit of RAM (to store solved answers) to stop exponential CPU blowups.",
     whenToUse:
       "Overlapping subproblems + optimal substructure: count ways, min/max cost, knapsack, LCS, edit distance.",
     complexityOrCost: "Time O(states × transition)",
@@ -1686,9 +1448,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "tries",
     title: "Tries (prefix trees)",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "trees-dfs-bfs-traversals-bst-operations-lowest-common-ancestor-diameter-serialization",
+        label: "Trees (DFS & BFS)",
+      },
+    ],
     oneLiner:
-      "Share common word prefixes in a tree so autocomplete and prefix checks depend only on word length.",
-    analogy: "Thumb tabs in a dictionary narrowing C → CA → CAT one letter at a time.",
+      "Store words letter-by-letter as linked node objects in Heap RAM (node.children[ch]) so shared prefixes like ca- in cat and car are stored once — letting autocomplete check only the word's length, not the entire dictionary.",
+    analogy:
+      "Picture thumb tabs cut into a paper dictionary narrowing C → CA → CAT one letter at a time. A Trie lives inside Heap RAM (not a SQL table on disk), and unlike a Hash Map, it can list every word starting with 'ca' without scanning all 100,000 words! It trades extra RAM for child maps and needs an isEnd marker so typing 'ca' does not falsely look like a saved word.",
     whenToUse: "Autocomplete, spell-checking, prefix lookup, or word search on a board.",
     complexityOrCost: "Insert/Search O(L) where L = word length",
     commonTrap: "Forgetting the isEnd flag and mistakenly treating every prefix as a stored word.",
@@ -1697,9 +1467,17 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "bit-manipulation",
     title: "Bit manipulation",
+    prerequisites: [
+      {
+        moduleNumber: 1,
+        slug: "memory-stack-vs-heap-virtual-memory-paging-garbage-collection-basics",
+        label: "Memory: stack, heap & GC",
+      },
+    ],
     oneLiner:
-      "Use XOR, shifts, and masks to pack boolean flags or cancel duplicate numbers in O(1) space.",
-    analogy: "A row of light switches where flipping the same switch twice returns it to off.",
+      "Flip individual 0/1 switches inside a number directly in the CPU's built-in circuits (x ^ x === 0, n & (n - 1)) — packing flags or canceling duplicate numbers using zero extra RAM.",
+    analogy:
+      "Picture a tiny row of physical light switches right inside the CPU chip itself (no extra arrays, no Heap allocations, zero trips to SSD!). Flipping the same switch twice with XOR (a ^ a) always snaps it back to 0, leaving the lone unpaired number standing. In JavaScript, bitwise ops do NOT handle huge 64-bit numbers — they chop values to 32-bit signed integers, which surprises beginners.",
     whenToUse: "Single number (XOR), power of two, counting set bits, or compact bitmask subsets.",
     complexityOrCost: "Time O(1) or O(number of bits) · Space O(1)",
     commonTrap:
@@ -1709,10 +1487,22 @@ export const STUDY_CARDS: readonly StudyCard[] = [
     moduleNumber: 2,
     slug: "design-problems-lru-cache-lfu-cache-min-stack-data-stream-problems",
     title: "Data structure design (LRU, LFU, Min Stack)",
+    prerequisites: [
+      {
+        moduleNumber: 2,
+        slug: "arrays-and-hashing",
+        label: "Arrays and hashing",
+      },
+      {
+        moduleNumber: 2,
+        slug: "linked-lists-reversal-fast-slow-pointers-merging",
+        label: "Linked lists",
+      },
+    ],
     oneLiner:
-      "Combine two simple structures (often hash map + list/heap) so every operation hits O(1) or O(log n).",
+      "Snap two simple in-RAM structures together (for example, a Hash Map for instant key lookup + a Doubly Linked List for usage order) so every get, put, and eviction finishes in O(1) inside one process.",
     analogy:
-      "An LRU desk keeps a lookup sheet for every folder plus a neat stack ordered by last use.",
+      "Picture an office desk (your app's Heap RAM — NOT a separate Redis server over the network!) handling hot folders. A sticky-note index sheet (Hash Map) points straight to any folder in 1 jump, while a neat stack ordered by last use (Doubly Linked List) lets you toss the oldest folder off the back in 1 click. Neither structure can do both jobs alone — combining them keeps every operation instant, as long as both stay in sync.",
     whenToUse:
       "LRU/LFU cache, Min Stack, randomized set, or streaming median/rate limiter designs.",
     complexityOrCost: "Target O(1) per op for caches & stacks",
