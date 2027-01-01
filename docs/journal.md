@@ -205,3 +205,12 @@ A few lines every weekend: what you built, what broke, how you fixed it, and any
 - **What the rehearsal found:** `pnpm install` fails where there is no `.git` folder, because our `prepare` script installs git hooks. Servers now use `--ignore-scripts`.
 - Fixed for sleeping hosts: the website gave up after 10 s (now 90 s), and the sidebar said "No timer running" when it could not ask.
 - Not tested yet: the real hosts.
+
+## 2027-01-01 — Phase 1, Task 9 (part 2): dashboard SQL
+
+- The author asked Claude to write the dashboard queries this time, although dashboard SQL is a learning-mode area. The queries are in `dashboard.repository.ts` as raw SQL.
+- Choices: "solved without help" uses the latest attempt, like the problem list. Recent activity shows each problem once, with its latest attempt; one logged on a later day counts as noon on the day it was solved.
+- Fixed: the problem total added up the pattern counts, so a problem with two patterns counted twice. It now has its own query, and the card says "Problems logged".
+- Fixed: "No problems logged yet" could no longer appear, because the pattern list always has rows. In the study chart, this week's bar sat higher than the others.
+- Tests: the five `todo` tests are written (week borders in India time, archived topics, another user's rows). All 74 integration tests pass.
+- DASH-7: with 1,000 problems and 2,000 sessions, `GET /me/dashboard` took about 12 ms on this Mac (48 ms the first time). The limit is 1 second.

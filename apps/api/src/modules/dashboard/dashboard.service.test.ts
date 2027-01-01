@@ -14,6 +14,7 @@ function fakeRepo(overrides: Partial<DashboardRepository> = {}): DashboardReposi
     findTimezone: async () => Promise.resolve("Asia/Kolkata"),
     getModuleProgress: async () => Promise.resolve([]),
     getPatternStats: async () => Promise.resolve([]),
+    countProblems: async () => Promise.resolve(0),
     getWeeklyStudyMinutes: async () => Promise.resolve([]),
     getRecentActivity: async () => Promise.resolve([]),
     ...overrides,
@@ -110,6 +111,8 @@ describe("createDashboardService", () => {
               solvedWithoutHelpCount: 0,
             },
           ]),
+        // Fewer than the pattern counts add up to: one problem can have several patterns.
+        countProblems: async () => Promise.resolve(3),
         getWeeklyStudyMinutes: async (_userId, sinceUtc, timezone) => {
           capturedSinceUtc = sinceUtc;
           capturedTimezone = timezone;
@@ -130,7 +133,7 @@ describe("createDashboardService", () => {
       totalTopics: 8,
       totalCoreDone: 2,
       totalCore: 5,
-      totalProblems: 4,
+      totalProblems: 3,
       studyMinutesThisWeek: 120,
     });
   });

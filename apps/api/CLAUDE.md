@@ -54,7 +54,7 @@ src/
       import-syllabus.ts  importSyllabus(db, parsed, now): compares with stored rows; create/update/archive in one transaction
       import-syllabus.int.test.ts  re-import, archive/restore, rollback, real syllabus
       syllabus.routes.ts  syllabus.service.ts  syllabus.repository.ts  tests next to them (spec SYL-1..6, NOTE-1)
-    dashboard/       GET /me/dashboard (DASH-1..6); 4 SQL queries in dashboard.repository.ts are in learning mode
+    dashboard/       GET /me/dashboard (DASH-1..6); raw SQL in dashboard.repository.ts: cast counts with `::int` and return dates as text
       dashboard.routes.ts  dashboard.service.ts  dashboard.repository.ts  tests next to them
     users/
       single-user.ts   SINGLE_USER_ID + registerCurrentUser(app, id): sets request.userId on every request (SU-2)

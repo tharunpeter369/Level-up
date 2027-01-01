@@ -2,7 +2,7 @@
 
 A gamified, AI-powered learning platform that turns a software engineering syllabus into a daily practice system: syllabus tracking, a problem log, live study timer, spaced-repetition flashcards (coming Phase 2), XP for real learning (not clicks), and AI interview practice.
 
-> **Status:** Phase 1 (MVP Tracker) — **Tasks 1–7 of 9 done** (problem log with duplicate detection & searchable pattern combobox, live study timer & weekly sessions, syllabus/module/topic pages with Core/All progress and Done-when checklists). Remaining in Phase 1: Markdown notes (Task 8) and dashboard SQL (Task 9). Follow progress in [`docs/journal.md`](docs/journal.md).
+> **Status:** Phase 1 (MVP Tracker) — **all 9 tasks built** (problem log with duplicate detection & searchable pattern combobox, live study timer & weekly sessions, syllabus/module/topic pages with Core/All progress and Done-when checklists, Markdown notes, and the dashboard). Follow progress in [`docs/journal.md`](docs/journal.md).
 
 ## Stack
 

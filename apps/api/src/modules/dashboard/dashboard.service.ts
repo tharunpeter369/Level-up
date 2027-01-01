@@ -26,6 +26,7 @@ export interface DashboardRepository {
   findTimezone(userId: string): Promise<string | undefined>;
   getModuleProgress(userId: string): Promise<DashboardModuleProgress[]>;
   getPatternStats(userId: string): Promise<DashboardPatternStats[]>;
+  countProblems(userId: string): Promise<number>;
   getWeeklyStudyMinutes(
     userId: string,
     sinceUtc: Date,
@@ -90,9 +91,10 @@ export function createDashboardService(
       const oldestMonday = addDays(mondayOfWeek(today), -(DASHBOARD_STUDY_WEEKS - 1) * 7);
       const sinceUtc = zonedLocalToUtc(oldestMonday, "00:00", timezone);
 
-      const [modules, patterns, weeklyRows, rawActivity] = await Promise.all([
+      const [modules, patterns, totalProblems, weeklyRows, rawActivity] = await Promise.all([
         repo.getModuleProgress(userId),
         repo.getPatternStats(userId),
+        repo.countProblems(userId),
         repo.getWeeklyStudyMinutes(userId, sinceUtc, timezone),
         repo.getRecentActivity(userId, DASHBOARD_RECENT_LIMIT),
       ]);
@@ -104,10 +106,6 @@ export function createDashboardService(
       const totalTopics = modules.reduce((sum, mod) => sum + mod.all.total, 0);
       const totalCoreDone = modules.reduce((sum, mod) => sum + mod.core.done, 0);
       const totalCore = modules.reduce((sum, mod) => sum + mod.core.total, 0);
-      // Use max unique-ish signal available until the dedicated SQL lands: sum of counts is not
-      // deduplicated across multi-pattern problems, so count distinct problem rows only once SQL
-      // fills pattern stats or add a dedicated count later.
-      const totalProblems = patterns.reduce((sum, pattern) => sum + pattern.problemCount, 0);
       const studyMinutesThisWeek = weeklyStudy.at(-1)?.minutes ?? 0;
 
       return {

@@ -23,11 +23,6 @@ export default async function DashboardPage() {
   const maxWeekMinutes = Math.max(0, ...data.weeklyStudy.map((week) => week.minutes));
   const maxPatternCount = Math.max(0, ...data.patterns.map((pattern) => pattern.problemCount));
   const hasAnyStudy = data.weeklyStudy.some((week) => week.minutes > 0);
-  const awaitingSql =
-    data.modules.length === 0 &&
-    data.patterns.length === 0 &&
-    !hasAnyStudy &&
-    data.recentActivity.length === 0;
 
   return (
     <div className={styles.stack}>
@@ -39,18 +34,6 @@ export default async function DashboardPage() {
           </ButtonLink>
         }
       />
-
-      {awaitingSql ? (
-        <div className={styles.notice} role="status">
-          <span>
-            Dashboard UI is ready. Add the 4 analytics SQL queries in learning mode (Issue #22) to
-            populate live metrics.
-          </span>
-          <code className={styles.noticeCode}>
-            apps/api/src/modules/dashboard/dashboard.repository.ts
-          </code>
-        </div>
-      ) : null}
 
       <section className={styles.kpiGrid} aria-label="Summary">
         <div className={styles.kpiCard}>
@@ -75,7 +58,7 @@ export default async function DashboardPage() {
           <span className={styles.kpiMeta}>Mon – {formatDay(data.today)}</span>
         </div>
         <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Pattern logs</span>
+          <span className={styles.kpiLabel}>Problems logged</span>
           <span className={styles.kpiValue}>{String(data.summary.totalProblems)}</span>
           <span className={styles.kpiMeta}>{String(data.patterns.length)} patterns tracked</span>
         </div>
@@ -188,7 +171,7 @@ export default async function DashboardPage() {
               View problems →
             </Link>
           </div>
-          {data.patterns.length === 0 ? (
+          {data.summary.totalProblems === 0 ? (
             <div className={styles.emptyInline}>
               <p>No problems logged yet.</p>
               <Link href="/problems/new" className={styles.emptyAction}>

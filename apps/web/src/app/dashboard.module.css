@@ -39,25 +39,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Notice banner shown only while Learning Mode SQL stubs return empty data */
-.notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--primary-soft);
-  color: var(--on-primary-soft);
-  font-size: var(--text-sm);
-}
-
-.noticeCode {
-  font-family: var(--font-data);
-  font-size: var(--text-xs);
-}
-
 /* Main two-column widget grid */
 .grid {
   display: grid;
@@ -185,7 +166,8 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-3);
-  align-items: end;
+  /* Lined up at the top: this week has an extra label line, which would push its bar up. */
+  align-items: start;
   min-height: 11rem;
   padding-top: var(--space-4);
 }

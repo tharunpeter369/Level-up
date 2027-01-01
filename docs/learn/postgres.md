@@ -44,6 +44,16 @@ Postgres can be extended with plugins. **pgvector** adds a `vector` column type 
 
 That's the core of "Ask my notes" (RAG) in Phase 6. Our `infra/postgres/init.sql` enables it locally with `CREATE EXTENSION IF NOT EXISTS vector;`.
 
+## Reading the dashboard queries
+
+The dashboard (`apps/api/src/modules/dashboard/dashboard.repository.ts`) uses five ideas. MongoDB comparisons in brackets:
+
+- **`LEFT JOIN`** keeps the left row even without a match [`$lookup`, then `$unwind` with `preserveNullAndEmptyArrays`]. That's why a module with nothing done still shows `0/27`.
+- **`ON` or `WHERE`:** the user filter on the joined table goes in `ON`. In `WHERE` it runs after the join and removes the rows without a match.
+- **`COUNT(t.id) FILTER (WHERE ...)`** counts only some rows of a group [`$sum` with `$cond`]. `COUNT(column)` skips NULLs; `COUNT(*)` would count an empty module as 1.
+- **`DISTINCT ON (problem_id) ... ORDER BY problem_id, attempted_on DESC`** keeps the first row per problem: the latest attempt [`$sort`, then `$group` with `$first`].
+- **`started_at AT TIME ZONE 'Asia/Kolkata'`** gives the local clock time. Do this before cutting off the week, or Monday 01:00 in India counts as Sunday.
+
 ## Try it yourself
 
 Open a SQL shell: `docker compose exec postgres psql -U skillforge`
